@@ -9,6 +9,7 @@ use Vroum\Middleware\AuthMiddleware;
 use Vroum\Middleware\RoleMiddleware;
 use Vroum\Repositories\RecordRepository;
 use Vroum\Services\AdminPasswordResetRequestService;
+use Vroum\Services\AvailabilityService;
 use Vroum\Services\LoginRateLimiter;
 use Vroum\Services\PasswordResetService;
 use Vroum\Services\PhpMailTransport;
@@ -40,7 +41,7 @@ $authController = new AuthController(
     $resetRequests
 );
 $records = new RecordService(new RecordRepository($pdo));
-$catalogController = new CatalogController($records);
+$catalogController = new CatalogController($records, new AvailabilityService($pdo));
 $productController = new ProductController($records);
 $authenticated = new AuthMiddleware($userRepository);
 
@@ -63,6 +64,9 @@ $authenticated = new AuthMiddleware($userRepository);
 
 \Flight::route('GET /visiter', [$catalogController, 'index']);
 \Flight::route('GET /catalogue', [$catalogController, 'index']);
+\Flight::group('/accueil', static function () use ($catalogController): void {
+    \Flight::route('GET /', [$catalogController, 'home']);
+}, [$authenticated]);
 \Flight::group('/produits', static function () use ($productController): void {
     \Flight::route('GET /', [$productController, 'index']);
     \Flight::route('GET /@id:[0-9]+', [$productController, 'show']);

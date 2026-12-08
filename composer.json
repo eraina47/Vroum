@@ -20,6 +20,8 @@
         "test:profile": "php tests/profile_test.php",
         "test:password-reset": "php tests/password_reset_test.php",
         "test:records": "php tests/records_test.php",
+        "test:availability": "php tests/availability_test.php",
+        "test:catalog": "php tests/catalog_test.php",
         "test:seed": "php tests/database_seed_test.php",
         "test:schema-migration": "php tests/vehicle_schema_migration_test.php"
     }

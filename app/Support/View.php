@@ -42,24 +42,24 @@ final class View
         return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
-<<<<<<< HEAD
     public static function productImage(array $product): string
     {
-        $imagePath = $product['image_path'] ?? null;
-        if (
-            !is_string($imagePath)
-            || preg_match('~^/images/cars/[0-9]+\.png$~D', $imagePath) !== 1
-        ) {
+        $id = filter_var($product['id'] ?? null, FILTER_VALIDATE_INT);
+        if ($id === false || $id < 1) {
             return '/images/cars/placeholder.png';
         }
 
-        $imageFile = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR
-            . str_replace('/', DIRECTORY_SEPARATOR, ltrim($imagePath, '/'));
+        $imagePath = $product['image_path'] ?? null;
 
-        return is_file($imageFile) ? $imagePath : '/images/cars/placeholder.png';
-=======
+        return self::vehicleImagePath((int) $id, is_string($imagePath) ? $imagePath : null);
+    }
+
     public static function vehicleImagePath(int $id, ?string $imagePath = null): string
     {
+        if ($id < 1) {
+            return '/images/cars/placeholder.png';
+        }
+
         $defaultImagePath = '/images/cars/' . $id . '.png';
         if ($imagePath !== null && $imagePath !== '' && $imagePath !== $defaultImagePath) {
             return $imagePath;
@@ -70,6 +70,5 @@ final class View
             . DIRECTORY_SEPARATOR . $id . '.png';
 
         return is_file($imageFile) ? $defaultImagePath : '/images/cars/placeholder.png';
->>>>>>> 59368cb9a768e0a1fc6fffcf6127551e12ba403c
     }
 }

@@ -13,24 +13,35 @@
     </style>
 </head>
 <body>
+<?php
+$isAuthenticated = is_array($currentUser ?? null);
+$currentRole = $isAuthenticated ? ($currentUser['role'] ?? null) : null;
+$canViewPublicCatalog = !$isAuthenticated || $currentRole === 'visiteur';
+?>
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
     <div class="container">
-        <a class="navbar-brand" href="/catalogue">Vroum</a>
+        <a class="navbar-brand" href="<?= $isAuthenticated ? '/accueil' : '/catalogue' ?>">Vroum</a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
                 aria-controls="mainNav" aria-expanded="false" aria-label="Ouvrir la navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="collapse navbar-collapse" id="mainNav">
             <div class="navbar-nav me-auto">
-                <a class="nav-link" href="/visiter">Visiter</a>
-                <?php if (is_array($currentUser ?? null)): ?>
-                    <?php if (\Vroum\Support\Permissions::allows($currentUser['role'] ?? null, 'manage_accounts')): ?>
-                        <a class="nav-link" href="/admin/password-reset-requests">Demandes de réinitialisation</a>
-                    <?php endif; ?>
+                <?php if ($isAuthenticated): ?>
+                    <a class="nav-link" href="/accueil">Accueil</a>
+                <?php endif; ?>
+                <?php if ($canViewPublicCatalog): ?>
+                    <a class="nav-link" href="/catalogue">Catalogue</a>
+                <?php endif; ?>
+                <?php if (\Vroum\Support\Permissions::allows($currentRole, 'products.view')): ?>
+                    <a class="nav-link" href="/produits">Véhicules</a>
+                <?php endif; ?>
+                <?php if (\Vroum\Support\Permissions::allows($currentRole, 'manage_accounts')): ?>
+                    <a class="nav-link" href="/admin/password-reset-requests">Demandes de réinitialisation</a>
                 <?php endif; ?>
             </div>
             <div class="navbar-nav">
-                <?php if (is_array($currentUser ?? null)): ?>
+                <?php if ($isAuthenticated): ?>
                     <span class="navbar-text me-lg-3">
                         <?= \Vroum\Support\View::escape($currentUser['display_name'] ?? 'Connecté') ?>
                     </span>
