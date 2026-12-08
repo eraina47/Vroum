@@ -48,11 +48,11 @@ VALUES
     (5, 5, 'Citroën', 'SpaceTourer', 2022, 8, 'manuelle', 'diesel', 5, 6, 1, 12900, 80000, '/images/cars/5.png', 'disponible', 'DEMO-EE-005', 'Minibus huit places.'),
     (6, 6, 'Renault', 'Trafic', 2020, 3, 'manuelle', 'diesel', 4, 10, 1, 10900, 70000, '/images/cars/6.png', 'disponible', 'DEMO-FF-006', 'Utilitaire grand volume.'),
     (7, 1, 'Peugeot', '208', 2024, 5, 'automatique', 'essence', 5, 2, 1, 5500, 35000, '/images/cars/7.png', 'disponible', 'DEMO-AA-007', 'Citadine récente et économique.'),
-    (8, 1, 'Toyota', 'Yaris', 2022, 5, 'automatique', 'hybride', 5, 2, 1, 5900, 35000, '/images/cars/8.png', 'disponible', 'DEMO-AA-008', 'Citadine hybride.'),
-    (9, 2, 'Renault', 'Megane', 2021, 5, 'manuelle', 'diesel', 5, 3, 1, 7200, 45000, '/images/cars/9.png', 'disponible', 'DEMO-BB-009', 'Berline polyvalente.'),
-    (10, 2, 'Tesla', 'Model 3', 2024, 5, 'automatique', 'électrique', 4, 3, 1, 11900, 80000, '/images/cars/10.png', 'disponible', 'DEMO-BB-010', 'Berline électrique.'),
-    (11, 3, 'Peugeot', '3008', 2023, 5, 'automatique', 'diesel', 5, 4, 1, 9500, 60000, '/images/cars/11.png', 'disponible', 'DEMO-CC-011', 'SUV spacieux.'),
-    (12, 4, 'Jeep', 'Wrangler', 2023, 5, 'automatique', 'essence', 5, 4, 1, 13900, 90000, '/images/cars/12.png', 'disponible', 'DEMO-DD-012', '4x4 tout-terrain.')
+    (8, 2, 'Volkswagen', 'Passat', 2022, 5, 'automatique', 'hybride', 5, 2, 1, 5900, 35000, '/images/cars/8.png', 'disponible', 'DEMO-AA-008', 'Berline confortable.'),
+    (9, 3, 'Hyundai', 'Tucson', 2021, 5, 'manuelle', 'diesel', 5, 3, 1, 7200, 45000, '/images/cars/9.png', 'disponible', 'DEMO-BB-009', 'SUV polyvalent.'),
+    (10, 4, 'Jeep', 'Renegade', 2024, 5, 'automatique', 'essence', 4, 3, 1, 11900, 80000, '/images/cars/10.png', 'disponible', 'DEMO-BB-010', '4x4 compact.'),
+    (11, 5, 'Ford', 'Tourneo Custom', 2023, 5, 'automatique', 'diesel', 5, 4, 1, 9500, 60000, '/images/cars/11.png', 'disponible', 'DEMO-CC-011', 'Véhicule spacieux pour les passagers.'),
+    (12, 6, 'Peugeot', 'Expert', 2023, 5, 'automatique', 'essence', 5, 4, 1, 13900, 90000, '/images/cars/12.png', 'disponible', 'DEMO-DD-012', 'Véhicule utilitaire.')
 ON CONFLICT (id) DO UPDATE SET
     category_id = excluded.category_id,
     brand = excluded.brand,

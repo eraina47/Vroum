@@ -1,6 +1,6 @@
 # Vroum
 
-Vroum propose la connexion, la création de compte, la réinitialisation de mot de passe et un catalogue public de véhicules en lecture seule. Après connexion, le catalogue s'ouvre; les demandes de réinitialisation sont approuvées par un administrateur.
+Vroum propose la connexion, la création de compte, la réinitialisation de mot de passe et un catalogue de véhicules en lecture seule. Depuis `/accueil`, le bouton « Rechercher une voiture » ouvre le formulaire dédié `/accueil/recherche`. La recherche permet de filtrer par marque/modèle, catégorie, boîte, carburant, nombre de places, budget et disponibilité, avec tri et pagination de 12 voitures par page. Les dates calculent la disponibilité sur la période et un prix total estimé. Les critères sont conservés dans l'URL et au retour d'une fiche véhicule. Le lieu de retrait demandé est conservé, mais les voitures ne sont pas encore reliées à des agences dans le schéma. Les demandes de réinitialisation sont approuvées par un administrateur.
 
 ## Prérequis
 

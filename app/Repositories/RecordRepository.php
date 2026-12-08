@@ -13,6 +13,125 @@ final class RecordRepository
     {
     }
 
+    public function searchCatalog(array $filters, int $page, bool $includeUnavailable): array
+    {
+        $where = ['p.supprime_le IS NULL'];
+        $parameters = [];
+        if (!$includeUnavailable) {
+            $where[] = 'p.status = \'disponible\'';
+        }
+
+        if (($filters['q'] ?? '') !== '') {
+            $where[] = '(p.brand LIKE :brand_query ESCAPE \'\\\' COLLATE NOCASE
+                OR p.model LIKE :model_query ESCAPE \'\\\' COLLATE NOCASE)';
+            $query = strtr($filters['q'], ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']);
+            $parameters[':brand_query'] = '%' . $query . '%';
+            $parameters[':model_query'] = '%' . $query . '%';
+        }
+        if (($filters['category'] ?? '') !== '') {
+            $where[] = 'p.category_id = :category_id';
+            $parameters[':category_id'] = (int) $filters['category'];
+        }
+        if (($filters['transmission'] ?? '') !== '') {
+            $where[] = 'p.transmission = :transmission';
+            $parameters[':transmission'] = $filters['transmission'];
+        }
+        if (($filters['fuel'] ?? '') !== '') {
+            $where[] = 'p.fuel = :fuel';
+            $parameters[':fuel'] = $filters['fuel'];
+        }
+        if (($filters['seats'] ?? '') !== '') {
+            $where[] = 'p.seats >= :seats';
+            $parameters[':seats'] = (int) $filters['seats'];
+        }
+        if (($filters['max_budget_cents'] ?? '') !== '') {
+            if (($filters['rental_days'] ?? 0) > 0) {
+                $where[] = 'p.price_per_day * :budget_days <= :max_budget_cents';
+                $parameters[':budget_days'] = (int) $filters['rental_days'];
+            } else {
+                $where[] = 'p.price_per_day <= :max_budget_cents';
+            }
+            $parameters[':max_budget_cents'] = (int) $filters['max_budget_cents'];
+        }
+
+        $today = new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
+        $periodStart = !empty($filters['pickup_date'])
+            ? $filters['pickup_date']
+            : $today->format('Y-m-d');
+        $periodEnd = !empty($filters['return_date'])
+            ? $filters['return_date']
+            : $today->modify('+1 day')->format('Y-m-d');
+        if (!empty($filters['available_only'])) {
+            $where[] = 'p.status = \'disponible\' AND NOT EXISTS (
+                SELECT 1
+                FROM order_line ol
+                JOIN "order" o ON o.id = ol.order_id
+                WHERE ol.product_id = p.id
+                  AND o.supprime_le IS NULL
+                  AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
+                  AND :filter_start < o.return_date
+                  AND :filter_end > o.pickup_date
+            )';
+            $parameters[':filter_start'] = $periodStart;
+            $parameters[':filter_end'] = $periodEnd;
+        }
+
+        $whereSql = implode(' AND ', $where);
+        $count = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM product p WHERE ' . $whereSql
+        );
+        $count->execute($parameters);
+        $total = (int) $count->fetchColumn();
+
+        $sort = match ($filters['sort'] ?? 'name') {
+            'price_asc' => 'p.price_per_day ASC, p.id DESC',
+            'price_desc' => 'p.price_per_day DESC, p.id DESC',
+            'name' => 'p.brand COLLATE NOCASE ASC, p.model COLLATE NOCASE ASC, p.id DESC',
+            default => 'p.brand COLLATE NOCASE ASC, p.model COLLATE NOCASE ASC, p.id DESC',
+        };
+        $pageSize = 12;
+        $pages = max(1, (int) ceil($total / $pageSize));
+        $page = max(1, min($pages, $page));
+        $offset = ($page - 1) * $pageSize;
+
+        $statement = $this->pdo->prepare(
+            'SELECT p.id, p.category_id, cat.name AS category_name, p.brand, p.model,
+                    p.year, p.seats, p.transmission, p.fuel, p.doors, p.luggage,
+                    p.air_conditioning, p.price_per_day, p.deposit_amount, p.image_path,
+                    p.status, p.plate_number, p.description, p.created_at,
+                    CASE WHEN p.status = \'disponible\' AND NOT EXISTS (
+                        SELECT 1
+                        FROM order_line availability_line
+                        JOIN "order" availability_order ON availability_order.id = availability_line.order_id
+                        WHERE availability_line.product_id = p.id
+                          AND availability_order.supprime_le IS NULL
+                          AND availability_order.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
+                          AND :availability_start < availability_order.return_date
+                          AND :availability_end > availability_order.pickup_date
+                    ) THEN 1 ELSE 0 END AS is_available_period
+             FROM product p
+             JOIN category cat ON cat.id = p.category_id
+             WHERE ' . $whereSql . '
+             ORDER BY ' . $sort . '
+             LIMIT :limit OFFSET :offset'
+        );
+        foreach ($parameters as $key => $value) {
+            $statement->bindValue($key, $value);
+        }
+        $statement->bindValue(':availability_start', $periodStart);
+        $statement->bindValue(':availability_end', $periodEnd);
+        $statement->bindValue(':limit', $pageSize, PDO::PARAM_INT);
+        $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $statement->execute();
+
+        return [
+            'products' => $statement->fetchAll(),
+            'total' => $total,
+            'page' => $page,
+            'pages' => $pages,
+        ];
+    }
+
     public function listRecords(
         string $entity,
         array $filters = [],

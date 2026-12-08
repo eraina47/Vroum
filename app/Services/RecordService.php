@@ -25,6 +25,11 @@ final class RecordService
         );
     }
 
+    public function searchCatalog(array $filters, int $page, bool $includeUnavailable): array
+    {
+        return $this->records->searchCatalog($filters, $page, $includeUnavailable);
+    }
+
     public function find(string $entity, int $id, ?array $user): ?array
     {
         return $this->records->find($entity, $id, $this->ownerId($user));

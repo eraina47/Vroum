@@ -7,7 +7,8 @@ $prefix = $prefixes[$entity];
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title) ?></h1>
-    <a class="btn btn-outline-secondary" href="<?= $prefix ?>">Retour à la liste</a>
+    <a class="btn btn-outline-secondary"
+       href="<?= \Vroum\Support\View::escape($backUrl ?? $prefix) ?>">Retour à la liste</a>
 </div>
 <section class="card shadow-sm">
     <div class="card-body p-4">

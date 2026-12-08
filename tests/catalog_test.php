@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Vroum\Controllers\CatalogController;
+use Vroum\Controllers\ProductController;
 use Vroum\Repositories\RecordRepository;
 use Vroum\Services\AvailabilityService;
 use Vroum\Services\RecordService;
@@ -89,10 +90,33 @@ if (
     || !str_contains($home, 'Louée jusqu’au ' . $today->modify('+3 days')->format('d/m/Y'))
     || substr_count($home, 'Voir / Réserver') !== 3
     || str_contains($home, 'href="/catalogue"')
+    || !str_contains($home, 'action="/accueil"')
+    || !str_contains($home, 'id="catalog_q"')
+    || str_contains($home, 'id="pickup_date"')
 ) {
     throw new RuntimeException('La page d’accueil ne présente pas les voitures ou statuts attendus.');
 }
 
+$_GET = [
+    'q' => 'Toyota',
+    'pickup_location' => 'Paris',
+    'pickup_date' => $today->modify('+10 days')->format('Y-m-d'),
+    'return_date' => $today->modify('+12 days')->format('Y-m-d'),
+];
+ob_start();
+$controller->search();
+$searchForm = (string) ob_get_clean();
+if (
+    !str_contains($searchForm, 'action="/accueil/recherche"')
+    || !str_contains($searchForm, 'value="Toyota"')
+    || str_contains($searchForm, 'value="Paris"')
+    || str_contains($searchForm, 'Date de départ')
+    || !str_contains($searchForm, 'href="/produits/' . $productIds[2] . '?_catalog=home&amp;q=Toyota"')
+) {
+    throw new RuntimeException('La recherche par nom n’affiche pas les résultats cliquables vers les fiches.');
+}
+
+$_GET = [];
 $_SESSION = [];
 ob_start();
 $controller->index();
@@ -137,6 +161,98 @@ if (
     || !str_contains($visitorCatalog, 'href="/catalogue"')
 ) {
     throw new RuntimeException('Le rôle visiteur ne voit pas le catalogue public en lecture seule.');
+}
+
+$insertFleet = $pdo->prepare(
+    'INSERT INTO product
+        (category_id, brand, model, year, seats, transmission, fuel, doors, luggage,
+         air_conditioning, price_per_day, deposit_amount, status, plate_number)
+     VALUES (1, \'Vroum\', :model, 2025, 4, \'automatique\', \'hybride\', 5, 2, 1, 5000, 0,
+             \'disponible\', :plate_number)'
+);
+for ($index = 1; $index <= 13; $index++) {
+    $insertFleet->execute([
+        ':model' => sprintf('Fleet %02d', $index),
+        ':plate_number' => sprintf('FLEET-%03d', $index),
+    ]);
+}
+
+$pickupDate = $today->modify('+10 days')->format('Y-m-d');
+$returnDate = $today->modify('+12 days')->format('Y-m-d');
+$_GET = [
+    'q' => 'fleet',
+    'pickup_location' => 'Paris',
+    'pickup_date' => $pickupDate,
+    'return_date' => $returnDate,
+    'category' => '1',
+    'transmission' => 'automatique',
+    'fuel' => 'hybride',
+    'seats' => '4',
+    'max_budget' => '100',
+    'sort' => 'price_asc',
+];
+$_SESSION = [
+    'current_user' => [
+        'id' => 7,
+        'display_name' => 'Gestionnaire test',
+        'role' => 'gestionnaire',
+    ],
+];
+ob_start();
+$controller->home();
+$firstSearchPage = (string) ob_get_clean();
+if (
+    substr_count($firstSearchPage, '<article class="card') !== 12
+    || !str_contains($firstSearchPage, '13 voitures trouvées')
+    || !str_contains($firstSearchPage, '100,00 €')
+    || !str_contains($firstSearchPage, 'pickup_location=Paris')
+    || !str_contains($firstSearchPage, 'page=2')
+) {
+    throw new RuntimeException('La recherche catalogue, le tarif total ou la pagination sont incorrects.');
+}
+
+$_GET['page'] = '2';
+ob_start();
+$controller->home();
+$secondSearchPage = (string) ob_get_clean();
+if (
+    substr_count($secondSearchPage, '<article class="card') !== 1
+    || !str_contains($secondSearchPage, 'pickup_date=' . $pickupDate)
+    || !str_contains($secondSearchPage, 'pickup_location=Paris')
+) {
+    throw new RuntimeException('La pagination ne conserve pas les paramètres de recherche.');
+}
+
+$_GET = [
+    '_catalog' => 'home',
+    'q' => 'fleet',
+    'pickup_location' => 'Paris',
+    'pickup_date' => $pickupDate,
+    'return_date' => $returnDate,
+    'page' => '2',
+];
+ob_start();
+(new ProductController(new RecordService(new RecordRepository($pdo))))->show((string) $productIds[2]);
+$productDetail = (string) ob_get_clean();
+if (!str_contains($productDetail, 'href="/accueil?q=fleet&amp;pickup_location=Paris')) {
+    throw new RuntimeException('Le retour depuis une fiche véhicule ne conserve pas la recherche.');
+}
+
+$_GET = [
+    'q' => 'Renault',
+    'pickup_date' => $today->modify('+1 day')->format('Y-m-d'),
+    'return_date' => $today->modify('+2 days')->format('Y-m-d'),
+    'available_only' => '1',
+];
+ob_start();
+$controller->home();
+$unavailableSearch = (string) ob_get_clean();
+if (
+    substr_count($unavailableSearch, '<article class="card') !== 0
+    || !str_contains($unavailableSearch, 'Aucune voiture ne correspond')
+    || !str_contains($unavailableSearch, 'Réinitialiser la recherche')
+) {
+    throw new RuntimeException('La disponibilité sur la période ou le message sans résultat est incorrect.');
 }
 
 echo "Tests du catalogue et de l’accueil réussis.\n";

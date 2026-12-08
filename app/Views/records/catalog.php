@@ -1,9 +1,51 @@
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="h2"><?= \Vroum\Support\View::escape($title ?? 'Catalogue des voitures') ?></h1>
+<?php
+$catalogPath = !empty($isHome) ? '/accueil' : '/catalogue';
+$paginationUrl = static function (int $targetPage) use ($catalogPath, $queryParams): string {
+    $parameters = $queryParams;
+    $parameters['page'] = $targetPage;
+    return $catalogPath . '?' . http_build_query($parameters);
+};
+?>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title ?? 'Catalogue des voitures') ?></h1>
 </div>
-<?php if ($products === []): ?>
-    <div class="alert alert-secondary" role="status">Le catalogue est vide pour le moment.</div>
-<?php else: ?>
+
+<?php if (!empty($isHome)): ?>
+    <form class="input-group mb-4" method="get" action="/accueil">
+        <label class="visually-hidden" for="catalog_q">Nom de la voiture</label>
+        <input class="form-control" id="catalog_q" name="q" type="search" maxlength="120"
+               placeholder="Nom de la voiture"
+               value="<?= \Vroum\Support\View::escape($filters['q']) ?>">
+        <button class="btn btn-primary" type="submit">Rechercher</button>
+    </form>
+<?php endif; ?>
+
+<?php if (!empty($filters['pickup_location'])): ?>
+    <p class="small text-muted">
+        Lieu de retrait souhaité : <?= \Vroum\Support\View::escape($filters['pickup_location']) ?>.
+        Ce lieu sera à confirmer avec l’agence.
+    </p>
+<?php endif; ?>
+
+<?php foreach ($searchErrors as $searchError): ?>
+    <div class="alert alert-danger" role="alert"><?= \Vroum\Support\View::escape($searchError) ?></div>
+<?php endforeach; ?>
+
+<?php if ($searchErrors === []): ?>
+    <p class="text-muted" role="status">
+        <?= (int) $totalResults ?> voiture<?= (int) $totalResults === 1 ? '' : 's' ?> trouvée<?= (int) $totalResults === 1 ? '' : 's' ?>.
+        <?php if ($pickupDateSelected): ?>
+            Estimation pour <?= (int) $rentalDays ?> jour<?= (int) $rentalDays === 1 ? '' : 's' ?>.
+        <?php endif; ?>
+    </p>
+<?php endif; ?>
+
+<?php if ($searchErrors === [] && $products === []): ?>
+    <div class="alert alert-secondary" role="status">
+        Aucune voiture ne correspond.
+        <a href="<?= $catalogPath ?>">Réinitialiser la recherche</a>
+    </div>
+<?php elseif ($products !== []): ?>
     <div class="row g-3">
         <?php foreach ($products as $product): ?>
             <div class="col-md-6 col-lg-4">
@@ -27,7 +69,7 @@
                             <dt class="col-5">Carburant</dt>
                             <dd class="col-7"><?= \Vroum\Support\View::escape(ucfirst($product['fuel'] ?? '—')) ?></dd>
                         </dl>
-                        <?php if (!empty($product['is_available_today'])): ?>
+                        <?php if (!empty($product['is_available'])): ?>
                             <span class="badge text-bg-success">
                                 <span aria-hidden="true">✓</span> Disponible
                             </span>
@@ -39,13 +81,22 @@
                                 <?= \Vroum\Support\View::escape($product['availability_detail'] ?? 'Indisponible') ?>
                             </p>
                         <?php endif; ?>
-                        <p class="fs-5 fw-semibold mb-0">
-                            <?= number_format((int) $product['price_per_day'] / 100, 2, ',', ' ') ?> € / jour
+                        <p class="fs-5 fw-semibold mt-2 mb-0">
+                            <?php if ($pickupDateSelected): ?>
+                                <?= number_format((int) $product['estimated_total_cents'] / 100, 2, ',', ' ') ?> €
+                                <span class="fs-6 fw-normal">total estimé</span>
+                            <?php else: ?>
+                                <?= number_format((int) $product['price_per_day'] / 100, 2, ',', ' ') ?> € / jour
+                            <?php endif; ?>
                         </p>
                     </div>
                     <div class="card-footer bg-white border-0">
+                        <?php
+                        $detailParams = $queryParams;
+                        $detailParams['_catalog'] = !empty($isHome) ? 'home' : 'public';
+                        ?>
                         <a class="btn btn-outline-primary"
-                           href="/produits/<?= (int) $product['id'] ?>">
+                           href="/produits/<?= (int) $product['id'] ?>?<?= \Vroum\Support\View::escape(http_build_query($detailParams)) ?>">
                             <?= !empty($canReserve) ? 'Voir / Réserver' : 'Voir' ?>
                         </a>
                     </div>
@@ -53,4 +104,23 @@
             </div>
         <?php endforeach; ?>
     </div>
+    <?php if ($pages > 1): ?>
+        <nav class="mt-4" aria-label="Pagination des voitures">
+            <ul class="pagination justify-content-center">
+                <?php if ($page > 1): ?>
+                    <li class="page-item">
+                        <a class="page-link" href="<?= \Vroum\Support\View::escape($paginationUrl($page - 1)) ?>">Précédent</a>
+                    </li>
+                <?php endif; ?>
+                <li class="page-item active" aria-current="page">
+                    <span class="page-link"><?= (int) $page ?> / <?= (int) $pages ?></span>
+                </li>
+                <?php if ($page < $pages): ?>
+                    <li class="page-item">
+                        <a class="page-link" href="<?= \Vroum\Support\View::escape($paginationUrl($page + 1)) ?>">Suivant</a>
+                    </li>
+                <?php endif; ?>
+            </ul>
+        </nav>
+    <?php endif; ?>
 <?php endif; ?>

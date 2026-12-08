@@ -33,7 +33,7 @@ $pdo->exec($seedSql);
 $pdo->exec($seedSql);
 
 $vehicles = $pdo->query(
-    'SELECT id, image_path FROM product ORDER BY id'
+    'SELECT id, brand, model, image_path FROM product ORDER BY id'
 )->fetchAll();
 $customers = (int) $pdo->query(
     "SELECT COUNT(*) FROM customer WHERE email LIKE '%example.test'"
@@ -53,6 +53,20 @@ $expectedImages = [];
 for ($id = 1; $id <= 12; $id++) {
     $expectedImages[] = '/images/cars/' . $id . '.png';
 }
+$expectedVehicleNames = [
+    'Renault Clio',
+    'Peugeot 508',
+    'Toyota RAV4',
+    'Dacia Duster',
+    'Citroën SpaceTourer',
+    'Renault Trafic',
+    'Peugeot 208',
+    'Volkswagen Passat',
+    'Hyundai Tucson',
+    'Jeep Renegade',
+    'Ford Tourneo Custom',
+    'Peugeot Expert',
+];
 
 $reservationStatusCounts = array_count_values(array_column($reservations, 'status'));
 $categoryNames = $pdo->query('SELECT name FROM category ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
@@ -73,6 +87,10 @@ if (
     || count($vehicles) !== 12
     || array_column($vehicles, 'id') !== range(1, 12)
     || array_column($vehicles, 'image_path') !== $expectedImages
+    || array_map(
+        static fn (array $vehicle): string => $vehicle['brand'] . ' ' . $vehicle['model'],
+        $vehicles
+    ) !== $expectedVehicleNames
     || $customers !== 5
     || count($users) !== 3
     || array_column($users, 'role') !== ['administrateur', 'gestionnaire', 'visiteur']

@@ -65,6 +65,7 @@ $authenticated = new AuthMiddleware($userRepository);
 \Flight::route('GET /visiter', [$catalogController, 'index']);
 \Flight::route('GET /catalogue', [$catalogController, 'index']);
 \Flight::group('/accueil', static function () use ($catalogController): void {
+    \Flight::route('GET /recherche', [$catalogController, 'search']);
     \Flight::route('GET /', [$catalogController, 'home']);
 }, [$authenticated]);
 \Flight::group('/produits', static function () use ($productController): void {

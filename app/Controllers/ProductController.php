@@ -51,10 +51,29 @@ final class ProductController
             return;
         }
 
+        $catalogSource = $_GET['_catalog'] ?? null;
+        $backUrl = '/produits';
+        if (in_array($catalogSource, ['home', 'public'], true)) {
+            $backUrl = $catalogSource === 'home' ? '/accueil' : '/catalogue';
+            $returnParams = [];
+            foreach ([
+                'q', 'pickup_location', 'pickup_date', 'return_date', 'category',
+                'transmission', 'fuel', 'seats', 'max_budget', 'available_only', 'sort', 'page',
+            ] as $key) {
+                if (isset($_GET[$key]) && is_scalar($_GET[$key])) {
+                    $returnParams[$key] = (string) $_GET[$key];
+                }
+            }
+            if ($returnParams !== []) {
+                $backUrl .= '?' . http_build_query($returnParams);
+            }
+        }
+
         View::render('records/show', [
             'title' => 'Détail du véhicule',
             'entity' => 'products',
             'record' => $record,
+            'backUrl' => $backUrl,
         ]);
     }
 }
