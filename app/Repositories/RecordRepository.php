@@ -92,6 +92,107 @@ final class RecordRepository
         return $statement->fetchAll();
     }
 
+    public function catalogPage(array $filters, int $page, int $pageSize = 12): array
+    {
+        $pageSize = max(1, min(100, $pageSize));
+        $page = max(1, min(100000, $page));
+        $where = ['p.supprime_le IS NULL'];
+        $parameters = [];
+        $query = trim((string) ($filters['q'] ?? ''));
+        if ($query !== '') {
+            $where[] = '(p.brand LIKE :search_brand OR p.model LIKE :search_model)';
+            $parameters[':search_brand'] = '%' . $query . '%';
+            $parameters[':search_model'] = '%' . $query . '%';
+        }
+        foreach ([
+            'category' => ['column' => 'p.category_id', 'parameter' => ':category_id'],
+            'seats' => ['column' => 'p.seats', 'parameter' => ':seats'],
+            'transmission' => ['column' => 'p.transmission', 'parameter' => ':transmission'],
+            'fuel' => ['column' => 'p.fuel', 'parameter' => ':fuel'],
+            'budget_cents' => ['column' => 'p.price_per_day * :budget_days', 'parameter' => ':budget_cents'],
+        ] as $key => $filter) {
+            if (!array_key_exists($key, $filters)) {
+                continue;
+            }
+            $operator = $key === 'budget_cents' ? '<=' : '=';
+            $where[] = $filter['column'] . ' ' . $operator . ' ' . $filter['parameter'];
+            $parameters[$filter['parameter']] = $filters[$key];
+            if ($key === 'budget_cents') {
+                $parameters[':budget_days'] = (int) ($filters['budget_days'] ?? 1);
+            }
+        }
+
+        $availabilitySql = 'p.status = \'disponible\' AND NOT EXISTS (
+            SELECT 1
+            FROM order_line ol
+            JOIN "order" o ON o.id = ol.order_id
+            WHERE ol.product_id = p.id
+              AND o.supprime_le IS NULL
+              AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
+              AND :availability_start < o.return_date
+              AND :availability_end > o.pickup_date
+        )';
+        $availabilityStart = (string) $filters['availability_start'];
+        $availabilityEnd = (string) $filters['availability_end'];
+        if (!empty($filters['available_only'])) {
+            $where[] = '(' . $availabilitySql . ')';
+            $parameters[':availability_start'] = $availabilityStart;
+            $parameters[':availability_end'] = $availabilityEnd;
+        }
+
+        $whereSql = implode(' AND ', $where);
+        $count = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM product p JOIN category cat ON cat.id = p.category_id WHERE ' . $whereSql
+        );
+        foreach ($parameters as $key => $value) {
+            $count->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $count->execute();
+        $total = (int) $count->fetchColumn();
+        $pages = max(1, (int) ceil($total / $pageSize));
+        $page = max(1, min($pages, $page));
+        $offset = ($page - 1) * $pageSize;
+
+        $sort = match ($filters['sort'] ?? 'name') {
+            'price_asc' => 'p.price_per_day ASC',
+            'price_desc' => 'p.price_per_day DESC',
+            'recent' => 'p.created_at DESC',
+            default => 'p.brand ASC, p.model ASC',
+        };
+        $selectAvailabilitySql = str_replace(
+            [':availability_start', ':availability_end'],
+            [':availability_start_select', ':availability_end_select'],
+            $availabilitySql
+        );
+        $statement = $this->pdo->prepare(
+            'SELECT p.id, p.category_id, cat.name AS category_name, p.brand, p.model,
+                    p.year, p.seats, p.transmission, p.fuel, p.doors, p.luggage,
+                    p.air_conditioning, p.price_per_day, p.deposit_amount, p.image_path,
+                    p.status, p.plate_number, p.description, p.created_at,
+                    (' . $selectAvailabilitySql . ') AS is_available
+             FROM product p
+             JOIN category cat ON cat.id = p.category_id
+             WHERE ' . $whereSql . '
+             ORDER BY ' . $sort . ', p.id DESC
+             LIMIT :limit OFFSET :offset'
+        );
+        foreach ($parameters as $key => $value) {
+            $statement->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $statement->bindValue(':availability_start_select', $availabilityStart);
+        $statement->bindValue(':availability_end_select', $availabilityEnd);
+        $statement->bindValue(':limit', $pageSize, PDO::PARAM_INT);
+        $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $statement->execute();
+
+        return [
+            'products' => $statement->fetchAll(),
+            'total' => $total,
+            'page' => $page,
+            'pages' => $pages,
+        ];
+    }
+
     public function find(string $entity, int $id, ?int $ownerId = null): ?array
     {
         $config = $this->queryConfig($entity);

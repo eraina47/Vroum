@@ -55,6 +55,25 @@ final class ProductController
             'title' => 'Détail du véhicule',
             'entity' => 'products',
             'record' => $record,
+            'returnUrl' => $this->catalogReturnUrl($_GET['return'] ?? null),
         ]);
+    }
+
+    private function catalogReturnUrl(mixed $candidate): string
+    {
+        if (!is_string($candidate)) {
+            return '/produits';
+        }
+        $parts = parse_url($candidate);
+        if (
+            $parts === false
+            || isset($parts['scheme'])
+            || isset($parts['host'])
+            || ($parts['path'] ?? null) !== '/accueil'
+        ) {
+            return '/produits';
+        }
+
+        return $candidate;
     }
 }

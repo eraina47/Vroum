@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Vroum\Controllers\CatalogController;
+use Vroum\Controllers\ProductController;
 use Vroum\Repositories\RecordRepository;
 use Vroum\Services\AvailabilityService;
 use Vroum\Services\RecordService;
@@ -93,7 +94,62 @@ if (
     throw new RuntimeException('La page d’accueil ne présente pas les voitures ou statuts attendus.');
 }
 
+$_GET = [
+    'q' => 'Toyota',
+    'pickup_location' => 'Agence centrale',
+    'pickup_date' => $today->format('Y-m-d'),
+    'return_date' => $today->modify('+1 day')->format('Y-m-d'),
+];
+ob_start();
+$controller->home();
+$searchedHome = (string) ob_get_clean();
+if (
+    substr_count($searchedHome, '<article class="card') !== 1
+    || !str_contains($searchedHome, '75,00 € estimés')
+    || !str_contains($searchedHome, 'Agence centrale')
+    || !str_contains($searchedHome, 'return=%2Faccueil%3Fq%3DToyota')
+) {
+    throw new RuntimeException('La recherche de la page d’accueil ou son estimation est incorrecte.');
+}
+
+$_GET['available_only'] = '1';
+ob_start();
+$controller->home();
+$availableHome = (string) ob_get_clean();
+if (substr_count($availableHome, '<article class="card') !== 1) {
+    throw new RuntimeException('Le filtre de disponibilité ne respecte pas la période demandée.');
+}
+
+$_GET['budget_max'] = '74.99';
+ob_start();
+$controller->home();
+$overBudgetHome = (string) ob_get_clean();
+if (
+    str_contains($overBudgetHome, '<article class="card')
+    || !str_contains($overBudgetHome, 'Aucune voiture ne correspond')
+) {
+    throw new RuntimeException('Le budget maximum ne filtre pas le total estimé.');
+}
+
+$_GET = ['pickup_date' => $today->format('Y-m-d')];
+ob_start();
+$controller->home();
+$invalidPeriodHome = (string) ob_get_clean();
+if (!str_contains($invalidPeriodHome, 'Saisissez des dates de départ et de retour valides')) {
+    throw new RuntimeException('Une période de recherche invalide n’est pas signalée.');
+}
+
+$productController = new ProductController(new RecordService(new RecordRepository($pdo)));
+$_GET = ['return' => '/accueil?q=Toyota&page=2'];
+ob_start();
+$productController->show((string) $productIds[2]);
+$productDetail = (string) ob_get_clean();
+if (!str_contains($productDetail, 'href="/accueil?q=Toyota&amp;page=2"')) {
+    throw new RuntimeException('Le retour depuis une fiche ne conserve pas les paramètres de recherche.');
+}
+
 $_SESSION = [];
+$_GET = [];
 ob_start();
 $controller->index();
 $publicCatalog = (string) ob_get_clean();
@@ -137,6 +193,34 @@ if (
     || !str_contains($visitorCatalog, 'href="/catalogue"')
 ) {
     throw new RuntimeException('Le rôle visiteur ne voit pas le catalogue public en lecture seule.');
+}
+
+for ($index = 4; $index <= 13; $index++) {
+    $insertProduct->execute([
+        ':id' => $index,
+        ':brand' => 'Marque ' . $index,
+        ':model' => 'Modèle ' . $index,
+        ':status' => 'disponible',
+        ':plate_number' => 'CAT-' . $index,
+    ]);
+}
+$_SESSION = [
+    'current_user' => [
+        'id' => 7,
+        'display_name' => 'Gestionnaire test',
+        'role' => 'gestionnaire',
+    ],
+];
+$_GET = ['page' => '2'];
+ob_start();
+$controller->home();
+$secondPage = (string) ob_get_clean();
+if (
+    substr_count($secondPage, '<article class="card') !== 1
+    || !str_contains($secondPage, '13 voiture(s) trouvée(s)')
+    || !str_contains($secondPage, 'page=2')
+) {
+    throw new RuntimeException('La pagination serveur ne conserve pas le décompte ou la page courante.');
 }
 
 echo "Tests du catalogue et de l’accueil réussis.\n";

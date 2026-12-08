@@ -25,6 +25,11 @@ final class RecordService
         );
     }
 
+    public function catalogPage(array $filters, int $page, int $pageSize = 12): array
+    {
+        return $this->records->catalogPage($filters, $page, $pageSize);
+    }
+
     public function find(string $entity, int $id, ?array $user): ?array
     {
         return $this->records->find($entity, $id, $this->ownerId($user));
