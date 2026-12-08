@@ -1,6 +1,6 @@
 # Vroum
 
-Vroum propose la connexion, la création de compte, la réinitialisation de mot de passe et un catalogue public de véhicules en lecture seule. La connexion reste sur l’écran de connexion; les demandes de réinitialisation sont approuvées par un administrateur.
+Vroum propose la connexion, la création de compte, la réinitialisation de mot de passe et un catalogue public de véhicules en lecture seule. Après connexion, le catalogue s'ouvre; les demandes de réinitialisation sont approuvées par un administrateur.
 
 ## Prérequis
 
@@ -24,7 +24,7 @@ Pour créer également les comptes et données de démonstration, définissez d'
 .\lancer.ps1 -Seed
 ```
 
-Les comptes de démonstration sont `admin@example.test`, `manager@example.test` et `visitor@example.test`. Ils utilisent tous le mot de passe défini par `VROUM_SEED_PASSWORD`. Le seed ne remplace pas les comptes déjà existants.
+Les comptes de démonstration sont `admin@example.test`, `manager@example.test` et `visitor@example.test` (administrateur, gestionnaire et visiteur). À leur création, ils utilisent tous le mot de passe défini par `VROUM_SEED_PASSWORD`. Relancer le seed conserve les comptes déjà existants et met à jour les données de démonstration.
 
 Sans seed, créez un compte depuis la page « Créer un compte ». Une demande de réinitialisation apparaît dans l’espace administrateur; après approbation, un lien est envoyé à l’adresse du compte. Pour l’envoi, configurez le serveur SMTP, l’expéditeur et `VROUM_BASE_URL` dans `.env`.
 
@@ -37,10 +37,11 @@ composer test:authorization
 composer test:profile
 composer test:password-reset
 composer test:records
+composer test:seed
 composer test:schema-migration
 ```
 
-La base est créée dans `database/vroum.sqlite` à partir de `database/schema.sql`. Les données de démonstration sont ajoutées par `database/seed.php`.
+La base est créée dans `database/vroum.sqlite` à partir de `database/schema.sql`. Les données de démonstration définies dans `database/seed.sql` sont chargées par `database/seed.php`.
 
 ## Modèle de location
 

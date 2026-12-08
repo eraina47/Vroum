@@ -80,6 +80,7 @@ final class AuthController
                 Session::start();
             } else {
                 $_SESSION['current_user'] = $user;
+                $this->redirect('/catalogue');
             }
         }
         View::render('auth/login', ['title' => 'Connexion']);
@@ -229,7 +230,7 @@ final class AuthController
         }
         $_SESSION['current_user'] = $currentUser;
         FlashMessage::set('success', 'Connexion réussie.');
-        $this->redirect('/login');
+        $this->redirect('/catalogue');
     }
 
     public function adminPasswordResetRequests(): void

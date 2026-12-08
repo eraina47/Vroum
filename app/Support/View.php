@@ -41,4 +41,20 @@ final class View
     {
         return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
+
+    public static function productImage(array $product): string
+    {
+        $imagePath = $product['image_path'] ?? null;
+        if (
+            !is_string($imagePath)
+            || preg_match('~^/images/cars/[0-9]+\.png$~D', $imagePath) !== 1
+        ) {
+            return '/images/cars/placeholder.png';
+        }
+
+        $imageFile = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR
+            . str_replace('/', DIRECTORY_SEPARATOR, ltrim($imagePath, '/'));
+
+        return is_file($imageFile) ? $imagePath : '/images/cars/placeholder.png';
+    }
 }
