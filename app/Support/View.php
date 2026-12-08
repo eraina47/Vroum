@@ -41,4 +41,18 @@ final class View
     {
         return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
+
+    public static function vehicleImagePath(int $id, ?string $imagePath = null): string
+    {
+        $defaultImagePath = '/images/cars/' . $id . '.png';
+        if ($imagePath !== null && $imagePath !== '' && $imagePath !== $defaultImagePath) {
+            return $imagePath;
+        }
+
+        $imageFile = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'public'
+            . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'cars'
+            . DIRECTORY_SEPARATOR . $id . '.png';
+
+        return is_file($imageFile) ? $defaultImagePath : '/images/cars/placeholder.png';
+    }
 }

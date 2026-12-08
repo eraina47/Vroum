@@ -24,7 +24,9 @@ Pour créer également les comptes et données de démonstration, définissez d'
 .\lancer.ps1 -Seed
 ```
 
-Les comptes de démonstration sont `admin@example.test`, `manager@example.test` et `visitor@example.test`. Ils utilisent tous le mot de passe défini par `VROUM_SEED_PASSWORD`. Le seed ne remplace pas les comptes déjà existants.
+Les comptes de démonstration sont `admin@example.test`, `manager@example.test` et `visitor@example.test`. Ils utilisent tous le mot de passe défini par `VROUM_SEED_PASSWORD`. Le seed ajoute 6 catégories, 12 véhicules, 5 clients et 8 réservations (passées, en cours et futures) depuis `database/seed.sql`; les véhicules et réservations de démonstration existants sont mis à jour, sans remplacer les comptes déjà créés.
+
+Les images de véhicules se placent dans `public/images/cars/` sous la forme `{id}.png`. Une image de remplacement (`placeholder.png`) est affichée si le fichier d'un véhicule est absent.
 
 Sans seed, créez un compte depuis la page « Créer un compte ». Une demande de réinitialisation apparaît dans l’espace administrateur; après approbation, un lien est envoyé à l’adresse du compte. Pour l’envoi, configurez le serveur SMTP, l’expéditeur et `VROUM_BASE_URL` dans `.env`.
 

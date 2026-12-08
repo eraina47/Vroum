@@ -84,7 +84,7 @@ $statuses = ['en_attente' => 'En attente', 'confirmee' => 'Confirmée', 'en_cour
                 <?php if ($entity === 'customers'): ?>
                     <th>Client</th><th>Téléphone</th><th>Adresse</th>
                 <?php elseif ($entity === 'products'): ?>
-                    <th>Véhicule</th><th>Type</th><th>Immatriculation</th><th class="text-end">Prix / jour</th>
+                    <th>Image</th><th>Véhicule</th><th>Type</th><th>Immatriculation</th><th class="text-end">Prix / jour</th>
                 <?php else: ?>
                     <th>Référence</th><th>Client</th><th>Statut</th><th class="text-end">Total</th>
                 <?php endif; ?>
@@ -100,6 +100,10 @@ $statuses = ['en_attente' => 'En attente', 'confirmee' => 'Confirmée', 'en_cour
                         <td><?= \Vroum\Support\View::escape($record['phone'] ?? '') ?></td>
                         <td><?= \Vroum\Support\View::escape($record['address'] ?? '') ?></td>
                     <?php elseif ($entity === 'products'): ?>
+                        <td><img class="rounded" width="96" height="64"
+                                 src="<?= \Vroum\Support\View::escape(\Vroum\Support\View::vehicleImagePath((int) $record['id'], $record['image_path'] ?? null)) ?>"
+                                 alt="<?= \Vroum\Support\View::escape($record['brand'] . ' ' . $record['model']) ?>"
+                                 loading="lazy"></td>
                         <td><strong><?= \Vroum\Support\View::escape($record['brand']) ?>
                                 <?= \Vroum\Support\View::escape($record['model']) ?></strong></td>
                         <td><?= \Vroum\Support\View::escape($record['category_name']) ?></td>
