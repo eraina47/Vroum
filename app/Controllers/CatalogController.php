@@ -22,7 +22,7 @@ final class CatalogController
         );
         $products = array_values(array_filter(
             $products,
-            static fn (array $product): bool => (int) $product['is_active'] === 1
+            static fn (array $product): bool => $product['status'] === 'disponible'
         ));
 
         View::render('records/catalog', [

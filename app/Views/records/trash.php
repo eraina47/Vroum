@@ -13,12 +13,12 @@ $prefixes = ['customers' => '/clients', 'products' => '/produits', 'orders' => '
                 <?php
                 $label = match ($record['entity']) {
                     'customers' => $record['name'],
-                    'products' => $record['name'],
+                    'products' => $record['brand'] . ' ' . $record['model'],
                     default => $record['reference'],
                 };
                 ?>
                 <tr>
-                    <td><?= \Vroum\Support\View::escape(['customers' => 'Client', 'products' => 'Produit', 'orders' => 'Commande'][$record['entity']]) ?></td>
+                    <td><?= \Vroum\Support\View::escape(['customers' => 'Client', 'products' => 'Véhicule', 'orders' => 'Réservation'][$record['entity']]) ?></td>
                     <td><?= \Vroum\Support\View::escape($label) ?></td>
                     <td><?= \Vroum\Support\View::escape($record['supprime_le']) ?></td>
                     <td>

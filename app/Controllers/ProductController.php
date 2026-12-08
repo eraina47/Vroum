@@ -21,12 +21,12 @@ final class ProductController
         if (!is_array($user) || ($user['role'] ?? null) === 'visiteur') {
             $products = array_values(array_filter(
                 $products,
-                static fn (array $product): bool => (int) $product['is_active'] === 1
+                static fn (array $product): bool => $product['status'] === 'disponible'
             ));
         }
 
         View::render('records/list', [
-            'title' => 'Produits',
+            'title' => 'Véhicules',
             'entity' => 'products',
             'records' => $products,
             'categories' => $this->records->formOptions('products', $user)['categories'],
@@ -39,13 +39,20 @@ final class ProductController
         $record = $productId === false
             ? null
             : $this->records->find('products', (int) $productId, $_SESSION['current_user'] ?? null);
-        if ($record === null || (int) $record['is_active'] !== 1) {
+        $user = $_SESSION['current_user'] ?? null;
+        if (
+            $record === null
+            || (
+                (!is_array($user) || ($user['role'] ?? null) === 'visiteur')
+                && $record['status'] !== 'disponible'
+            )
+        ) {
             HttpErrorResponder::notFound();
             return;
         }
 
         View::render('records/show', [
-            'title' => 'Détail du produit',
+            'title' => 'Détail du véhicule',
             'entity' => 'products',
             'record' => $record,
         ]);

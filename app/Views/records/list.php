@@ -1,7 +1,7 @@
 <?php
 $definitions = [
     'customers' => ['singular' => 'client', 'prefix' => '/clients', 'canView' => 'customers.view', 'canCreate' => 'customers.create', 'canModify' => 'customers.modify', 'canDelete' => 'customers.delete'],
-    'products' => ['singular' => 'produit', 'prefix' => '/produits', 'canView' => 'products.view', 'canCreate' => 'products.create', 'canModify' => 'products.modify', 'canDelete' => 'products.delete'],
+    'products' => ['singular' => 'véhicule', 'prefix' => '/produits', 'canView' => 'products.view', 'canCreate' => 'products.create', 'canModify' => 'products.modify', 'canDelete' => 'products.delete'],
     'orders' => ['singular' => 'commande', 'prefix' => '/commandes', 'canView' => 'orders.view', 'canCreate' => 'orders.create', 'canModify' => 'orders.modify', 'canDelete' => 'orders.delete'],
 ];
 $definition = $definitions[$entity];
@@ -9,7 +9,7 @@ $role = is_array($currentUser ?? null) ? ($currentUser['role'] ?? null) : null;
 $canCreate = \Vroum\Support\Permissions::allows($role, $definition['canCreate']);
 $canModify = \Vroum\Support\Permissions::allows($role, $definition['canModify']);
 $canDelete = \Vroum\Support\Permissions::allows($role, $definition['canDelete']);
-$statuses = ['pending' => 'En attente', 'confirmed' => 'Confirmée', 'processing' => 'En préparation', 'shipped' => 'Expédiée', 'delivered' => 'Livrée', 'cancelled' => 'Annulée'];
+$statuses = ['en_attente' => 'En attente', 'confirmee' => 'Confirmée', 'en_cours' => 'En cours', 'terminee' => 'Terminée', 'annulee' => 'Annulée'];
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title) ?></h1>
@@ -56,7 +56,7 @@ $statuses = ['pending' => 'En attente', 'confirmed' => 'Confirmée', 'processing
                 <?php
                 $sortOptions = match ($entity) {
                     'customers' => ['created_at' => 'Date', 'name' => 'Nom'],
-                    'products' => ['created_at' => 'Date', 'name' => 'Nom', 'sku' => 'Référence', 'price_cents' => 'Prix'],
+                    'products' => ['created_at' => 'Date', 'name' => 'Modèle', 'plate_number' => 'Immatriculation', 'price_per_day' => 'Prix par jour'],
                     default => ['created_at' => 'Date', 'reference' => 'Référence', 'status' => 'Statut', 'total_cents' => 'Total'],
                 };
                 ?>
@@ -84,7 +84,7 @@ $statuses = ['pending' => 'En attente', 'confirmed' => 'Confirmée', 'processing
                 <?php if ($entity === 'customers'): ?>
                     <th>Client</th><th>Téléphone</th><th>Adresse</th>
                 <?php elseif ($entity === 'products'): ?>
-                    <th>Produit</th><th>Catégorie</th><th>Référence</th><th class="text-end">Prix</th>
+                    <th>Véhicule</th><th>Type</th><th>Immatriculation</th><th class="text-end">Prix / jour</th>
                 <?php else: ?>
                     <th>Référence</th><th>Client</th><th>Statut</th><th class="text-end">Total</th>
                 <?php endif; ?>
@@ -100,10 +100,11 @@ $statuses = ['pending' => 'En attente', 'confirmed' => 'Confirmée', 'processing
                         <td><?= \Vroum\Support\View::escape($record['phone'] ?? '') ?></td>
                         <td><?= \Vroum\Support\View::escape($record['address'] ?? '') ?></td>
                     <?php elseif ($entity === 'products'): ?>
-                        <td><strong><?= \Vroum\Support\View::escape($record['name']) ?></strong></td>
+                        <td><strong><?= \Vroum\Support\View::escape($record['brand']) ?>
+                                <?= \Vroum\Support\View::escape($record['model']) ?></strong></td>
                         <td><?= \Vroum\Support\View::escape($record['category_name']) ?></td>
-                        <td><?= \Vroum\Support\View::escape($record['sku']) ?></td>
-                        <td class="text-end"><?= number_format((int) $record['price_cents'] / 100, 2, ',', ' ') ?> €</td>
+                        <td><?= \Vroum\Support\View::escape($record['plate_number']) ?></td>
+                        <td class="text-end"><?= number_format((int) $record['price_per_day'] / 100, 2, ',', ' ') ?> €</td>
                     <?php else: ?>
                         <td><strong><?= \Vroum\Support\View::escape($record['reference']) ?></strong></td>
                         <td><?= \Vroum\Support\View::escape($record['customer_name']) ?></td>

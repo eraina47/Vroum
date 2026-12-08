@@ -71,6 +71,9 @@ function migrate_database(PDO $pdo): void
     $preAddColumn('"user"', 'password_reset_expires_at', 'ALTER TABLE "user" ADD COLUMN password_reset_expires_at TEXT');
     $preAddColumn('"order"', 'total_cents', 'ALTER TABLE "order" ADD COLUMN total_cents INTEGER NOT NULL DEFAULT 0');
     $preAddColumn('"order"', 'supprime_le', 'ALTER TABLE "order" ADD COLUMN supprime_le TEXT');
+    $vehicleRentalMigration = require __DIR__ . DIRECTORY_SEPARATOR
+        . 'migrations' . DIRECTORY_SEPARATOR . '20261208_vehicle_rentals.php';
+    $vehicleRentalMigration($pdo);
     $pdo->exec($schema);
 
     $addColumnIfMissing = static function (string $table, string $column, string $sql) use ($pdo): void {

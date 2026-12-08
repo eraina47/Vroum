@@ -10,10 +10,19 @@
                 <article class="card shadow-sm h-100">
                     <div class="card-body">
                         <p class="text-muted mb-1"><?= \Vroum\Support\View::escape($product['category_name']) ?></p>
-                        <h2 class="h5"><?= \Vroum\Support\View::escape($product['name']) ?></h2>
+                        <h2 class="h5">
+                            <?= \Vroum\Support\View::escape($product['brand']) ?>
+                            <?= \Vroum\Support\View::escape($product['model']) ?>
+                        </h2>
                         <p><?= \Vroum\Support\View::escape($product['description'] ?? '') ?></p>
+                        <?php if ($product['year'] !== null): ?>
+                            <p class="mb-1">Année : <?= (int) $product['year'] ?></p>
+                        <?php endif; ?>
+                        <?php if ($product['seats'] !== null): ?>
+                            <p class="mb-1">Places : <?= (int) $product['seats'] ?></p>
+                        <?php endif; ?>
                         <p class="fs-5 fw-semibold mb-0">
-                            <?= number_format((int) $product['price_cents'] / 100, 2, ',', ' ') ?> €
+                            <?= number_format((int) $product['price_per_day'] / 100, 2, ',', ' ') ?> € / jour
                         </p>
                     </div>
                     <div class="card-footer bg-white border-0">

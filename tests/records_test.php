@@ -17,7 +17,7 @@ if ($schema === false) {
     throw new RuntimeException('Impossible de lire database/schema.sql.');
 }
 $pdo->exec($schema);
-$pdo->exec("INSERT INTO category (name) VALUES ('Entretien')");
+$pdo->exec("INSERT OR IGNORE INTO category (name) VALUES ('Citadine')");
 
 $users = new UserRepository($pdo);
 $hash = password_hash('strong-test-password', PASSWORD_DEFAULT);
@@ -36,16 +36,31 @@ $customerId = $service->create('customers', [
     'phone' => '',
     'address' => '',
 ], $userA);
-$productId = $service->create('products', [
+$vehicle = [
     'category_id' => '1',
-    'sku' => 'TEST-001',
-    'name' => 'Forfait entretien',
+    'brand' => 'Toyota',
+    'model' => 'Yaris',
+    'year' => '2023',
+    'seats' => '5',
+    'transmission' => 'manuelle',
+    'fuel' => 'essence',
+    'doors' => '5',
+    'luggage' => '2',
+    'air_conditioning' => '1',
+    'price_per_day' => '89.99',
+    'deposit_amount' => '300.00',
+    'status' => 'disponible',
+    'plate_number' => 'AB-123-CD',
     'description' => '',
-    'price' => '89.99',
-], $userA);
+];
+$productId = $service->create('products', $vehicle, $userA);
 
 $orderId = $service->create('orders', [
     'customer_id' => (string) $customerId,
+    'pickup_date' => '2027-01-01',
+    'return_date' => '2027-01-03',
+    'pickup_location' => 'Agence centrale',
+    'return_location' => 'Agence centrale',
     'product_id' => [(string) $productId, (string) $productId, ''],
     'quantity' => ['1', '2', ''],
 ], $userA);
@@ -82,9 +97,9 @@ if (!$service->restore('orders', $orderId, $userA) || $service->find('orders', $
     throw new RuntimeException('La restauration de la commande a échoué.');
 }
 
-$service->update('orders', $orderId, ['status' => 'confirmed'], $userA);
+$service->update('orders', $orderId, ['status' => 'confirmee'], $userA);
 $updated = $service->find('orders', $orderId, $userA);
-if ($updated === null || $updated['status'] !== 'confirmed') {
+if ($updated === null || $updated['status'] !== 'confirmee') {
     throw new RuntimeException('La mise à jour du statut de commande a échoué.');
 }
 if (!$service->update('customers', $customerId, [
@@ -112,13 +127,26 @@ if (!$service->restore('customers', $customerId, $userA)) {
 }
 
 try {
-    $service->create('products', [
-        'category_id' => '1',
-        'sku' => 'TEST-002',
-        'name' => 'Prix invalide',
-        'price' => '-1.00',
-    ], $userA);
+    $invalidVehicle = $vehicle;
+    $invalidVehicle['plate_number'] = 'AB-124-CD';
+    $invalidVehicle['price_per_day'] = '-1.00';
+    $service->create('products', $invalidVehicle, $userA);
     throw new RuntimeException('Un prix négatif a été accepté.');
+} catch (InvalidArgumentException) {
+}
+
+try {
+    $invalidRental = [
+        'customer_id' => (string) $customerId,
+        'pickup_date' => '2027-01-03',
+        'return_date' => '2027-01-03',
+        'pickup_location' => 'Agence centrale',
+        'return_location' => 'Agence centrale',
+        'product_id' => [(string) $productId],
+        'quantity' => ['1'],
+    ];
+    $service->create('orders', $invalidRental, $userA);
+    throw new RuntimeException('Une réservation avec des dates identiques a été acceptée.');
 } catch (InvalidArgumentException) {
 }
 

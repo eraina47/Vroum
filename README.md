@@ -1,6 +1,6 @@
 # Vroum
 
-Vroum propose la connexion, la création de compte, la réinitialisation de mot de passe et un catalogue public en lecture seule. La connexion reste sur l’écran de connexion; les demandes de réinitialisation sont approuvées par un administrateur.
+Vroum propose la connexion, la création de compte, la réinitialisation de mot de passe et un catalogue public de véhicules en lecture seule. La connexion reste sur l’écran de connexion; les demandes de réinitialisation sont approuvées par un administrateur.
 
 ## Prérequis
 
@@ -37,6 +37,80 @@ composer test:authorization
 composer test:profile
 composer test:password-reset
 composer test:records
+composer test:schema-migration
 ```
 
 La base est créée dans `database/vroum.sqlite` à partir de `database/schema.sql`. Les données de démonstration sont ajoutées par `database/seed.php`.
+
+## Modèle de location
+
+La table `product` représente un véhicule. Les montants `price_per_day`, `deposit_amount` et `unit_price_cents` sont stockés en centimes. Les options de location sont associées aux lignes de réservation par une relation plusieurs-à-plusieurs.
+
+```mermaid
+erDiagram
+    USER ||--o{ CUSTOMER : owns
+    CUSTOMER ||--o{ ORDER : books
+    CATEGORY ||--o{ PRODUCT : classifies
+    ORDER ||--|{ ORDER_LINE : contains
+    PRODUCT ||--o{ ORDER_LINE : reserved_as
+    ORDER_LINE ||--o{ ORDER_LINE_RENTAL_OPTION : selects
+    RENTAL_OPTION ||--o{ ORDER_LINE_RENTAL_OPTION : included
+
+    USER {
+        int id PK
+        string email UK
+    }
+    CUSTOMER {
+        int id PK
+        int user_id FK
+        string name
+    }
+    CATEGORY {
+        int id PK
+        string name UK
+    }
+    PRODUCT {
+        int id PK
+        int category_id FK
+        string brand
+        string model
+        int year
+        int seats
+        string transmission
+        string fuel
+        int doors
+        int luggage
+        boolean air_conditioning
+        int price_per_day
+        int deposit_amount
+        string image_path
+        string status
+        string plate_number UK
+    }
+    ORDER {
+        int id PK
+        int customer_id FK
+        date pickup_date
+        date return_date
+        string pickup_location
+        string return_location
+        string status
+    }
+    ORDER_LINE {
+        int id PK
+        int order_id FK
+        int product_id FK
+        int quantity
+        int unit_price_cents
+    }
+    RENTAL_OPTION {
+        int id PK
+        string name UK
+    }
+    ORDER_LINE_RENTAL_OPTION {
+        int order_line_id PK, FK
+        int rental_option_id PK, FK
+    }
+```
+
+La migration `database/migrations/20261208_vehicle_rentals.php` est appliquée par `composer db:migrate` et au lancement du projet. Elle conserve les anciens enregistrements : leur marque devient « À compléter », leur ancien nom devient le modèle, leur référence devient la plaque (à remplacer si ce n’est pas une vraie immatriculation), leur prix est repris comme prix journalier, et les catégories non reconnues sont classées en « Citadine » à revoir. Les anciennes commandes conservent leur statut converti; leurs dates sont reprises depuis `ordered_at` (retour le lendemain) et leurs lieux sont initialisés à « À définir ».

@@ -142,27 +142,63 @@ final class RecordService
     private function productData(array $input, ?int $exceptId = null): array
     {
         $categoryId = $this->positiveInteger($input['category_id'] ?? null, 'Choisissez une catégorie.');
-        $price = $this->priceCents($input['price'] ?? null);
-        $sku = $this->requiredText($input, 'sku', 40, 'La référence du produit est obligatoire.');
+        $pricePerDay = $this->priceCents($input['price_per_day'] ?? null);
+        $depositAmount = $this->priceCents($input['deposit_amount'] ?? null);
+        $plateNumber = $this->requiredText($input, 'plate_number', 20, 'La plaque d’immatriculation est obligatoire.');
         if (!$this->records->categoryExists($categoryId)) {
             throw new InvalidArgumentException('La catégorie choisie est introuvable.');
         }
-        if ($this->records->skuExists($sku, $exceptId)) {
-            throw new InvalidArgumentException('Cette référence de produit est déjà utilisée.');
+        if ($this->records->plateNumberExists($plateNumber, $exceptId)) {
+            throw new InvalidArgumentException('Cette plaque d’immatriculation est déjà utilisée.');
+        }
+        $transmission = $this->enumValue(
+            $input['transmission'] ?? null,
+            ['manuelle', 'automatique'],
+            'Choisissez une transmission valide.'
+        );
+        $fuel = $this->enumValue(
+            $input['fuel'] ?? null,
+            ['essence', 'diesel', 'hybride', 'électrique'],
+            'Choisissez un carburant valide.'
+        );
+        $status = $this->enumValue(
+            $input['status'] ?? 'disponible',
+            ['disponible', 'maintenance', 'hors_service'],
+            'Choisissez un statut valide.'
+        );
+        $airConditioning = $input['air_conditioning'] ?? null;
+        if (!is_string($airConditioning) || !in_array($airConditioning, ['0', '1'], true)) {
+            throw new InvalidArgumentException('Indiquez si le véhicule dispose de la climatisation.');
         }
 
         return [
             'category_id' => $categoryId,
-            'sku' => $sku,
-            'name' => $this->requiredText($input, 'name', 120, 'Le nom du produit est obligatoire.'),
+            'brand' => $this->requiredText($input, 'brand', 100, 'La marque du véhicule est obligatoire.'),
+            'model' => $this->requiredText($input, 'model', 120, 'Le modèle du véhicule est obligatoire.'),
+            'year' => $this->integerRange($input['year'] ?? null, 1886, 2100, 'Saisissez une année valide.'),
+            'seats' => $this->integerRange($input['seats'] ?? null, 1, 100, 'Saisissez un nombre de places valide.'),
+            'transmission' => $transmission,
+            'fuel' => $fuel,
+            'doors' => $this->integerRange($input['doors'] ?? null, 1, 10, 'Saisissez un nombre de portes valide.'),
+            'luggage' => $this->integerRange($input['luggage'] ?? null, 0, 100, 'Saisissez une capacité de bagages valide.'),
+            'air_conditioning' => (int) $airConditioning,
+            'price_per_day' => $pricePerDay,
+            'deposit_amount' => $depositAmount,
+            'image_path' => $this->optionalText($input, 'image_path', 500),
+            'status' => $status,
+            'plate_number' => $plateNumber,
             'description' => $this->optionalText($input, 'description', 2000),
-            'price_cents' => $price,
         ];
     }
 
     private function orderData(array $input): array
     {
         $customerId = $this->positiveInteger($input['customer_id'] ?? null, 'Choisissez un client.');
+        $pickupDate = $this->isoDate($input['pickup_date'] ?? null, 'Saisissez une date de départ valide.');
+        $returnDate = $this->isoDate($input['return_date'] ?? null, 'Saisissez une date de retour valide.');
+        if ($returnDate <= $pickupDate) {
+            throw new InvalidArgumentException('La date de retour doit être postérieure à la date de départ.');
+        }
         $productIds = $input['product_id'] ?? [];
         $quantities = $input['quantity'] ?? [];
         if (!is_array($productIds) || !is_array($quantities)) {
@@ -193,6 +229,10 @@ final class RecordService
         return [
             'customer_id' => $customerId,
             'reference' => $reference,
+            'pickup_date' => $pickupDate,
+            'return_date' => $returnDate,
+            'pickup_location' => $this->requiredText($input, 'pickup_location', 250, 'Le lieu de départ est obligatoire.'),
+            'return_location' => $this->requiredText($input, 'return_location', 250, 'Le lieu de retour est obligatoire.'),
             'lines' => array_map(
                 static fn (int $productId, int $quantity): array => [
                     'product_id' => $productId,
@@ -206,7 +246,7 @@ final class RecordService
 
     private function orderStatus(mixed $status): string
     {
-        $allowed = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
+        $allowed = ['en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee'];
         if (!is_string($status) || !in_array($status, $allowed, true)) {
             throw new InvalidArgumentException('Choisissez un statut de commande valide.');
         }
@@ -255,15 +295,47 @@ final class RecordService
     private function priceCents(mixed $value): int
     {
         if (!is_string($value) && !is_int($value) && !is_float($value)) {
-            throw new InvalidArgumentException('Saisissez un prix positif avec au plus deux décimales.');
+            throw new InvalidArgumentException('Saisissez un montant positif ou nul avec au plus deux décimales.');
         }
         $value = trim((string) $value);
         if (preg_match('/\A(?:0|[1-9][0-9]{0,7})(?:\.([0-9]{1,2}))?\z/', $value, $matches) !== 1) {
-            throw new InvalidArgumentException('Saisissez un prix positif avec au plus deux décimales.');
+            throw new InvalidArgumentException('Saisissez un montant positif ou nul avec au plus deux décimales.');
         }
         [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
 
         return ((int) $whole * 100) + (int) str_pad($fraction, 2, '0');
+    }
+
+    private function enumValue(mixed $value, array $allowed, string $message): string
+    {
+        if (!is_string($value) || !in_array($value, $allowed, true)) {
+            throw new InvalidArgumentException($message);
+        }
+
+        return $value;
+    }
+
+    private function integerRange(mixed $value, int $minimum, int $maximum, string $message): int
+    {
+        $integer = filter_var($value, FILTER_VALIDATE_INT);
+        if ($integer === false || $integer < $minimum || $integer > $maximum) {
+            throw new InvalidArgumentException($message);
+        }
+
+        return $integer;
+    }
+
+    private function isoDate(mixed $value, string $message): string
+    {
+        if (!is_string($value)) {
+            throw new InvalidArgumentException($message);
+        }
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        if ($date === false || $date->format('Y-m-d') !== $value) {
+            throw new InvalidArgumentException($message);
+        }
+
+        return $value;
     }
 
     private function requiredUserId(?array $user): int

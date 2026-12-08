@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS customer (
 
 CREATE TABLE IF NOT EXISTS category (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL UNIQUE
+        CHECK (name IN ('Citadine', 'Berline', 'SUV', '4x4', 'Minibus', 'Utilitaire')),
     description TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -59,30 +60,68 @@ CREATE TABLE IF NOT EXISTS category (
 CREATE TABLE IF NOT EXISTS product (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     category_id INTEGER NOT NULL,
-    sku TEXT NOT NULL UNIQUE,
-    name TEXT NOT NULL,
+    brand TEXT NOT NULL,
+    model TEXT NOT NULL,
+    year INTEGER
+        CHECK (year IS NULL OR (typeof(year) = 'integer' AND year >= 1886)),
+    seats INTEGER
+        CHECK (seats IS NULL OR (typeof(seats) = 'integer' AND seats > 0)),
+    transmission TEXT
+        CHECK (transmission IS NULL OR transmission IN ('manuelle', 'automatique')),
+    fuel TEXT
+        CHECK (fuel IS NULL OR fuel IN ('essence', 'diesel', 'hybride', 'électrique')),
+    doors INTEGER
+        CHECK (doors IS NULL OR (typeof(doors) = 'integer' AND doors > 0)),
+    luggage INTEGER
+        CHECK (luggage IS NULL OR (typeof(luggage) = 'integer' AND luggage >= 0)),
+    air_conditioning INTEGER
+        CHECK (air_conditioning IS NULL OR
+            (typeof(air_conditioning) = 'integer' AND air_conditioning IN (0, 1))),
+    price_per_day INTEGER NOT NULL
+        CHECK (typeof(price_per_day) = 'integer' AND price_per_day >= 0),
+    deposit_amount INTEGER NOT NULL DEFAULT 0
+        CHECK (typeof(deposit_amount) = 'integer' AND deposit_amount >= 0),
+    image_path TEXT,
+    status TEXT NOT NULL DEFAULT 'disponible'
+        CHECK (status IN ('disponible', 'maintenance', 'hors_service')),
+    plate_number TEXT NOT NULL UNIQUE,
     description TEXT,
-    price_cents INTEGER NOT NULL
-        CHECK (typeof(price_cents) = 'integer' AND price_cents >= 0),
-    is_active INTEGER NOT NULL DEFAULT 1
-        CHECK (typeof(is_active) = 'integer' AND is_active IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     supprime_le TEXT,
     FOREIGN KEY (category_id) REFERENCES category (id) ON DELETE RESTRICT
 );
 
+INSERT OR IGNORE INTO category (name) VALUES
+    ('Citadine'),
+    ('Berline'),
+    ('SUV'),
+    ('4x4'),
+    ('Minibus'),
+    ('Utilitaire');
+
 CREATE TABLE IF NOT EXISTS "order" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     reference TEXT NOT NULL UNIQUE,
     customer_id INTEGER NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled')),
+    status TEXT NOT NULL DEFAULT 'en_attente'
+        CHECK (status IN ('en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee')),
+    pickup_date TEXT NOT NULL,
+    return_date TEXT NOT NULL,
+    pickup_location TEXT NOT NULL,
+    return_location TEXT NOT NULL,
     ordered_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     total_cents INTEGER NOT NULL DEFAULT 0
         CHECK (typeof(total_cents) = 'integer' AND total_cents >= 0),
     supprime_le TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CHECK (
+        date(pickup_date) IS NOT NULL
+        AND date(return_date) IS NOT NULL
+        AND date(return_date) > date(pickup_date)
+    ),
+    CHECK (length(trim(pickup_location)) > 0),
+    CHECK (length(trim(return_location)) > 0),
     FOREIGN KEY (customer_id) REFERENCES customer (id) ON DELETE RESTRICT
 );
 
@@ -101,6 +140,24 @@ CREATE TABLE IF NOT EXISTS order_line (
     FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE RESTRICT
 );
 
+CREATE TABLE IF NOT EXISTS rental_option (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE
+        CHECK (name IN ('Siège bébé', 'GPS', 'Conducteur supplémentaire', 'Chauffeur'))
+);
+
+INSERT OR IGNORE INTO rental_option (name) VALUES
+    ('Siège bébé'),
+    ('GPS'),
+    ('Conducteur supplémentaire'),
+    ('Chauffeur');
+
+CREATE TABLE IF NOT EXISTS order_line_rental_option (
+    order_line_id INTEGER NOT NULL REFERENCES order_line (id) ON DELETE CASCADE,
+    rental_option_id INTEGER NOT NULL REFERENCES rental_option (id) ON DELETE RESTRICT,
+    PRIMARY KEY (order_line_id, rental_option_id)
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     actor_id INTEGER REFERENCES "user" (id) ON DELETE SET NULL,
@@ -111,8 +168,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_product_category_active
-    ON product (category_id, is_active, name);
+CREATE INDEX IF NOT EXISTS idx_product_category_status
+    ON product (category_id, status, brand, model);
 
 CREATE INDEX IF NOT EXISTS idx_order_customer_date
     ON "order" (customer_id, ordered_at DESC, id DESC);
@@ -128,6 +185,9 @@ CREATE INDEX IF NOT EXISTS idx_order_line_order
 
 CREATE INDEX IF NOT EXISTS idx_order_line_product
     ON order_line (product_id);
+
+CREATE INDEX IF NOT EXISTS idx_order_line_rental_option
+    ON order_line_rental_option (rental_option_id, order_line_id);
 
 CREATE INDEX IF NOT EXISTS idx_customer_user ON customer (user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_user_pending_email_unique

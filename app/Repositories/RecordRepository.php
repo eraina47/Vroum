@@ -46,10 +46,18 @@ final class RecordRepository
 
         if ($entity === 'orders' && in_array(
             $filters['status'] ?? '',
-            ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'],
+            ['en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee'],
             true
         )) {
             $where[] = 'o.status = :status';
+            $parameters[':status'] = $filters['status'];
+        }
+        if ($entity === 'products' && in_array(
+            $filters['status'] ?? '',
+            ['disponible', 'maintenance', 'hors_service'],
+            true
+        )) {
+            $where[] = 'p.status = :status';
             $parameters[':status'] = $filters['status'];
         }
         if (
@@ -127,10 +135,10 @@ final class RecordRepository
         return $statement->fetchColumn() !== false;
     }
 
-    public function skuExists(string $sku, ?int $exceptId = null): bool
+    public function plateNumberExists(string $plateNumber, ?int $exceptId = null): bool
     {
-        $sql = 'SELECT 1 FROM product WHERE sku = :sku';
-        $parameters = [':sku' => $sku];
+        $sql = 'SELECT 1 FROM product WHERE plate_number = :plate_number';
+        $parameters = [':plate_number' => $plateNumber];
         if ($exceptId !== null) {
             $sql .= ' AND id <> :except_id';
             $parameters[':except_id'] = $exceptId;
@@ -144,10 +152,10 @@ final class RecordRepository
     public function activeProducts(): array
     {
         return $this->pdo->query(
-            'SELECT id, sku, name, price_cents
+            'SELECT id, brand, model, price_per_day
              FROM product
-             WHERE is_active = 1 AND supprime_le IS NULL
-             ORDER BY name'
+             WHERE status = \'disponible\' AND supprime_le IS NULL
+             ORDER BY brand, model'
         )->fetchAll();
     }
 
@@ -171,15 +179,32 @@ final class RecordRepository
     public function createProduct(array $record): int
     {
         $statement = $this->pdo->prepare(
-            'INSERT INTO product (category_id, sku, name, description, price_cents)
-             VALUES (:category_id, :sku, :name, :description, :price_cents)'
+            'INSERT INTO product
+                (category_id, brand, model, year, seats, transmission, fuel, doors, luggage,
+                 air_conditioning, price_per_day, deposit_amount, image_path, status,
+                 plate_number, description)
+             VALUES
+                (:category_id, :brand, :model, :year, :seats, :transmission, :fuel, :doors, :luggage,
+                 :air_conditioning, :price_per_day, :deposit_amount, :image_path, :status,
+                 :plate_number, :description)'
         );
         $statement->execute([
             ':category_id' => $record['category_id'],
-            ':sku' => $record['sku'],
-            ':name' => $record['name'],
+            ':brand' => $record['brand'],
+            ':model' => $record['model'],
+            ':year' => $record['year'],
+            ':seats' => $record['seats'],
+            ':transmission' => $record['transmission'],
+            ':fuel' => $record['fuel'],
+            ':doors' => $record['doors'],
+            ':luggage' => $record['luggage'],
+            ':air_conditioning' => $record['air_conditioning'],
+            ':price_per_day' => $record['price_per_day'],
+            ':deposit_amount' => $record['deposit_amount'],
+            ':image_path' => $record['image_path'],
+            ':status' => $record['status'],
+            ':plate_number' => $record['plate_number'],
             ':description' => $record['description'],
-            ':price_cents' => $record['price_cents'],
         ]);
 
         return (int) $this->pdo->lastInsertId();
@@ -205,19 +230,25 @@ final class RecordRepository
             }
 
             $insertOrder = $this->pdo->prepare(
-                'INSERT INTO "order" (reference, customer_id, status)
-                 VALUES (:reference, :customer_id, :status)'
+                'INSERT INTO "order"
+                    (reference, customer_id, status, pickup_date, return_date, pickup_location, return_location)
+                 VALUES
+                    (:reference, :customer_id, :status, :pickup_date, :return_date, :pickup_location, :return_location)'
             );
             $insertOrder->execute([
                 ':reference' => $record['reference'],
                 ':customer_id' => $record['customer_id'],
-                ':status' => 'pending',
+                ':status' => 'en_attente',
+                ':pickup_date' => $record['pickup_date'],
+                ':return_date' => $record['return_date'],
+                ':pickup_location' => $record['pickup_location'],
+                ':return_location' => $record['return_location'],
             ]);
             $orderId = (int) $this->pdo->lastInsertId();
             $productQuery = $this->pdo->prepare(
-                'SELECT id, name, price_cents
+                'SELECT id, brand, model, price_per_day
                  FROM product
-                 WHERE id = :id AND is_active = 1 AND supprime_le IS NULL
+                 WHERE id = :id AND status = \'disponible\' AND supprime_le IS NULL
                  LIMIT 1'
             );
             $insertLine = $this->pdo->prepare(
@@ -234,9 +265,9 @@ final class RecordRepository
                 $insertLine->execute([
                     ':order_id' => $orderId,
                     ':product_id' => $product['id'],
-                    ':name' => $product['name'],
+                    ':name' => $product['brand'] . ' ' . $product['model'],
                     ':quantity' => $line['quantity'],
-                    ':price_cents' => $product['price_cents'],
+                    ':price_cents' => $product['price_per_day'],
                 ]);
             }
             $this->pdo->commit();
@@ -277,16 +308,31 @@ final class RecordRepository
     {
         $statement = $this->pdo->prepare(
             'UPDATE product
-             SET category_id = :category_id, sku = :sku, name = :name,
-                 description = :description, price_cents = :price_cents
+             SET category_id = :category_id, brand = :brand, model = :model, year = :year,
+                 seats = :seats, transmission = :transmission, fuel = :fuel, doors = :doors,
+                 luggage = :luggage, air_conditioning = :air_conditioning,
+                 price_per_day = :price_per_day, deposit_amount = :deposit_amount,
+                 image_path = :image_path, status = :status, plate_number = :plate_number,
+                 description = :description
              WHERE id = :id AND supprime_le IS NULL'
         );
         $statement->execute([
             ':category_id' => $record['category_id'],
-            ':sku' => $record['sku'],
-            ':name' => $record['name'],
+            ':brand' => $record['brand'],
+            ':model' => $record['model'],
+            ':year' => $record['year'],
+            ':seats' => $record['seats'],
+            ':transmission' => $record['transmission'],
+            ':fuel' => $record['fuel'],
+            ':doors' => $record['doors'],
+            ':luggage' => $record['luggage'],
+            ':air_conditioning' => $record['air_conditioning'],
+            ':price_per_day' => $record['price_per_day'],
+            ':deposit_amount' => $record['deposit_amount'],
+            ':image_path' => $record['image_path'],
+            ':status' => $record['status'],
+            ':plate_number' => $record['plate_number'],
             ':description' => $record['description'],
-            ':price_cents' => $record['price_cents'],
             ':id' => $id,
         ]);
 
@@ -369,8 +415,8 @@ final class RecordRepository
         $statement = $this->pdo->prepare(
             'SELECT COUNT(*) AS order_count,
                     COALESCE(SUM(CASE WHEN date(o.ordered_at) = date(\'now\') THEN 1 ELSE 0 END), 0) AS today_count,
-                    COALESCE(SUM(CASE WHEN o.status = \'pending\' THEN 1 ELSE 0 END), 0) AS pending_count,
-                    COALESCE(SUM(CASE WHEN o.status <> \'cancelled\' THEN o.total_cents ELSE 0 END), 0) AS revenue_cents
+                    COALESCE(SUM(CASE WHEN o.status = \'en_attente\' THEN 1 ELSE 0 END), 0) AS pending_count,
+                    COALESCE(SUM(CASE WHEN o.status <> \'annulee\' THEN o.total_cents ELSE 0 END), 0) AS revenue_cents
              FROM "order" o
              JOIN customer c ON c.id = o.customer_id
              WHERE o.supprime_le IS NULL AND c.supprime_le IS NULL' . $ownerFilter
@@ -380,7 +426,7 @@ final class RecordRepository
 
         $daily = $this->pdo->prepare(
             'SELECT date(o.ordered_at) AS day,
-                    COALESCE(SUM(CASE WHEN o.status <> \'cancelled\' THEN o.total_cents ELSE 0 END), 0) AS revenue_cents
+                    COALESCE(SUM(CASE WHEN o.status <> \'annulee\' THEN o.total_cents ELSE 0 END), 0) AS revenue_cents
              FROM "order" o
              JOIN customer c ON c.id = o.customer_id
              WHERE o.supprime_le IS NULL
@@ -425,14 +471,16 @@ final class RecordRepository
                 'id' => 'p.id',
                 'deleted' => 'p.supprime_le',
                 'from' => 'product p JOIN category cat ON cat.id = p.category_id',
-                'select' => 'p.id, p.category_id, cat.name AS category_name, p.sku, p.name,
-                    p.description, p.price_cents, p.is_active, p.created_at, p.supprime_le',
-                'search' => ['p.sku', 'p.name', 'COALESCE(p.description, \'\')', 'cat.name'],
+                'select' => 'p.id, p.category_id, cat.name AS category_name, p.brand, p.model,
+                    p.year, p.seats, p.transmission, p.fuel, p.doors, p.luggage,
+                    p.air_conditioning, p.price_per_day, p.deposit_amount, p.image_path,
+                    p.status, p.plate_number, p.description, p.created_at, p.supprime_le',
+                'search' => ['p.brand', 'p.model', 'p.plate_number', 'COALESCE(p.description, \'\')', 'cat.name'],
                 'sort' => [
                     'id' => 'p.id',
-                    'name' => 'p.name',
-                    'sku' => 'p.sku',
-                    'price_cents' => 'p.price_cents',
+                    'name' => 'p.model',
+                    'plate_number' => 'p.plate_number',
+                    'price_per_day' => 'p.price_per_day',
                     'created_at' => 'p.created_at',
                 ],
             ],
@@ -443,7 +491,8 @@ final class RecordRepository
                 'owner' => 'c.user_id',
                 'from' => '"order" o JOIN customer c ON c.id = o.customer_id',
                 'select' => 'o.id, o.reference, o.customer_id, c.name AS customer_name,
-                    o.status, o.ordered_at, o.total_cents, o.created_at, o.supprime_le',
+                    o.status, o.pickup_date, o.return_date, o.pickup_location, o.return_location,
+                    o.ordered_at, o.total_cents, o.created_at, o.supprime_le',
                 'search' => ['o.reference', 'c.name'],
                 'sort' => [
                     'id' => 'o.id',

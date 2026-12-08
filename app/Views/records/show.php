@@ -19,14 +19,50 @@ $prefix = $prefixes[$entity];
                 <dt class="col-sm-3">Adresse</dt><dd class="col-sm-9"><?= \Vroum\Support\View::escape($record['address'] ?? '—') ?></dd>
             </dl>
         <?php elseif ($entity === 'products'): ?>
-            <p class="text-muted"><?= \Vroum\Support\View::escape($record['category_name']) ?> · <?= \Vroum\Support\View::escape($record['sku']) ?></p>
-            <h2 class="h4"><?= \Vroum\Support\View::escape($record['name']) ?></h2>
+            <p class="text-muted">
+                <?= \Vroum\Support\View::escape($record['category_name']) ?> ·
+                <?= \Vroum\Support\View::escape($record['plate_number']) ?>
+            </p>
+            <?php if (!empty($record['image_path'])): ?>
+                <img class="img-fluid rounded mb-3"
+                     src="<?= \Vroum\Support\View::escape($record['image_path']) ?>"
+                     alt="<?= \Vroum\Support\View::escape($record['brand'] . ' ' . $record['model']) ?>">
+            <?php endif; ?>
+            <h2 class="h4">
+                <?= \Vroum\Support\View::escape($record['brand']) ?>
+                <?= \Vroum\Support\View::escape($record['model']) ?>
+            </h2>
             <p><?= nl2br(\Vroum\Support\View::escape($record['description'] ?? '')) ?></p>
-            <p class="fs-4 fw-semibold"><?= number_format((int) $record['price_cents'] / 100, 2, ',', ' ') ?> €</p>
+            <dl class="row">
+                <dt class="col-sm-3">Année</dt><dd class="col-sm-9"><?= \Vroum\Support\View::escape($record['year'] ?? '—') ?></dd>
+                <dt class="col-sm-3">Places</dt><dd class="col-sm-9"><?= \Vroum\Support\View::escape($record['seats'] ?? '—') ?></dd>
+                <dt class="col-sm-3">Transmission</dt><dd class="col-sm-9"><?= \Vroum\Support\View::escape($record['transmission'] ?? '—') ?></dd>
+                <dt class="col-sm-3">Carburant</dt><dd class="col-sm-9"><?= \Vroum\Support\View::escape($record['fuel'] ?? '—') ?></dd>
+                <dt class="col-sm-3">Portes</dt><dd class="col-sm-9"><?= \Vroum\Support\View::escape($record['doors'] ?? '—') ?></dd>
+                <dt class="col-sm-3">Bagages</dt><dd class="col-sm-9"><?= \Vroum\Support\View::escape($record['luggage'] ?? '—') ?></dd>
+                <dt class="col-sm-3">Climatisation</dt>
+                <dd class="col-sm-9">
+                    <?= $record['air_conditioning'] === null
+                        ? '—'
+                        : ((int) $record['air_conditioning'] === 1 ? 'Oui' : 'Non') ?>
+                </dd>
+                <dt class="col-sm-3">Statut</dt><dd class="col-sm-9"><?= \Vroum\Support\View::escape($record['status']) ?></dd>
+                <dt class="col-sm-3">Dépôt de garantie</dt>
+                <dd class="col-sm-9"><?= number_format((int) $record['deposit_amount'] / 100, 2, ',', ' ') ?> €</dd>
+            </dl>
+            <p class="fs-4 fw-semibold">
+                <?= number_format((int) $record['price_per_day'] / 100, 2, ',', ' ') ?> € / jour
+            </p>
         <?php else: ?>
             <h2 class="h4"><?= \Vroum\Support\View::escape($record['reference']) ?></h2>
             <p>Client : <?= \Vroum\Support\View::escape($record['customer_name']) ?></p>
             <p>Statut : <?= \Vroum\Support\View::escape($record['status']) ?></p>
+            <p>
+                Du <?= \Vroum\Support\View::escape($record['pickup_date']) ?>
+                (<?= \Vroum\Support\View::escape($record['pickup_location']) ?>)
+                au <?= \Vroum\Support\View::escape($record['return_date']) ?>
+                (<?= \Vroum\Support\View::escape($record['return_location']) ?>)
+            </p>
             <div class="table-responsive">
                 <table class="table">
                     <thead><tr><th>Produit</th><th>Quantité</th><th>Prix unitaire</th><th class="text-end">Sous-total</th></tr></thead>

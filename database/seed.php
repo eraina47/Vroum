@@ -33,40 +33,74 @@ $customers = [
 ];
 
 $categories = [
-    ['name' => 'Entretien', 'description' => 'Prestations et produits d’entretien.'],
-    ['name' => 'Pièces', 'description' => 'Pièces et accessoires.'],
-    ['name' => 'Services', 'description' => 'Prestations de service.'],
+    ['name' => 'Citadine', 'description' => 'Véhicules compacts adaptés aux déplacements urbains.'],
+    ['name' => 'Berline', 'description' => 'Véhicules confortables pour les trajets quotidiens et longs.'],
+    ['name' => 'SUV', 'description' => 'Véhicules polyvalents et spacieux.'],
+    ['name' => '4x4', 'description' => 'Véhicules à quatre roues motrices.'],
+    ['name' => 'Minibus', 'description' => 'Véhicules avec plusieurs places passagers.'],
+    ['name' => 'Utilitaire', 'description' => 'Véhicules adaptés au transport de matériel.'],
 ];
 
 $products = [
-    ['sku' => 'DEMO-ENT-001', 'category' => 'Entretien', 'name' => 'Forfait entretien standard', 'price_cents' => 8900],
-    ['sku' => 'DEMO-ENT-002', 'category' => 'Entretien', 'name' => 'Forfait entretien complet', 'price_cents' => 15900],
-    ['sku' => 'DEMO-PCE-001', 'category' => 'Pièces', 'name' => 'Kit de filtres', 'price_cents' => 4250],
-    ['sku' => 'DEMO-PCE-002', 'category' => 'Pièces', 'name' => 'Jeu de balais', 'price_cents' => 2790],
-    ['sku' => 'DEMO-SRV-001', 'category' => 'Services', 'name' => 'Diagnostic', 'price_cents' => 3500],
+    [
+        'plate_number' => 'DEMO-AA-001', 'category' => 'Citadine', 'brand' => 'Renault',
+        'model' => 'Clio', 'year' => 2023, 'seats' => 5, 'transmission' => 'manuelle',
+        'fuel' => 'essence', 'doors' => 5, 'luggage' => 2, 'air_conditioning' => 1,
+        'price_per_day' => 4900, 'deposit_amount' => 30000, 'description' => 'Citadine compacte.',
+    ],
+    [
+        'plate_number' => 'DEMO-BB-002', 'category' => 'Berline', 'brand' => 'Peugeot',
+        'model' => '508', 'year' => 2022, 'seats' => 5, 'transmission' => 'automatique',
+        'fuel' => 'hybride', 'doors' => 5, 'luggage' => 3, 'air_conditioning' => 1,
+        'price_per_day' => 7900, 'deposit_amount' => 50000, 'description' => 'Berline confortable.',
+    ],
+    [
+        'plate_number' => 'DEMO-CC-003', 'category' => 'SUV', 'brand' => 'Toyota',
+        'model' => 'RAV4', 'year' => 2024, 'seats' => 5, 'transmission' => 'automatique',
+        'fuel' => 'hybride', 'doors' => 5, 'luggage' => 4, 'air_conditioning' => 1,
+        'price_per_day' => 9900, 'deposit_amount' => 60000, 'description' => 'SUV polyvalent.',
+    ],
+    [
+        'plate_number' => 'DEMO-DD-004', 'category' => '4x4', 'brand' => 'Dacia',
+        'model' => 'Duster', 'year' => 2021, 'seats' => 5, 'transmission' => 'manuelle',
+        'fuel' => 'diesel', 'doors' => 5, 'luggage' => 4, 'air_conditioning' => 1,
+        'price_per_day' => 8500, 'deposit_amount' => 50000, 'description' => 'Véhicule tout-terrain.',
+    ],
+    [
+        'plate_number' => 'DEMO-EE-005', 'category' => 'Minibus', 'brand' => 'Citroën',
+        'model' => 'SpaceTourer', 'year' => 2022, 'seats' => 8, 'transmission' => 'manuelle',
+        'fuel' => 'diesel', 'doors' => 5, 'luggage' => 6, 'air_conditioning' => 1,
+        'price_per_day' => 12900, 'deposit_amount' => 80000, 'description' => 'Minibus huit places.',
+    ],
+    [
+        'plate_number' => 'DEMO-FF-006', 'category' => 'Utilitaire', 'brand' => 'Renault',
+        'model' => 'Trafic', 'year' => 2020, 'seats' => 3, 'transmission' => 'manuelle',
+        'fuel' => 'diesel', 'doors' => 4, 'luggage' => 10, 'air_conditioning' => 1,
+        'price_per_day' => 10900, 'deposit_amount' => 70000, 'description' => 'Utilitaire grand volume.',
+    ],
 ];
 
 $customerOrderLines = [
     [
         'reference' => 'DEMO-0001',
         'customer_email' => 'contact@atelier-centre.example.test',
-        'status' => 'delivered',
+        'status' => 'terminee',
         'days_ago' => 12,
-        'lines' => [['sku' => 'DEMO-ENT-001', 'quantity' => 1], ['sku' => 'DEMO-PCE-001', 'quantity' => 2]],
+        'lines' => [['plate_number' => 'DEMO-AA-001', 'quantity' => 1]],
     ],
     [
         'reference' => 'DEMO-0002',
         'customer_email' => 'contact@garage-lilas.example.test',
-        'status' => 'processing',
+        'status' => 'en_cours',
         'days_ago' => 3,
-        'lines' => [['sku' => 'DEMO-ENT-002', 'quantity' => 1]],
+        'lines' => [['plate_number' => 'DEMO-BB-002', 'quantity' => 1]],
     ],
     [
         'reference' => 'DEMO-0003',
         'customer_email' => 'contact@studio-rivage.example.test',
-        'status' => 'pending',
+        'status' => 'en_attente',
         'days_ago' => 0,
-        'lines' => [['sku' => 'DEMO-SRV-001', 'quantity' => 1], ['sku' => 'DEMO-PCE-002', 'quantity' => 1]],
+        'lines' => [['plate_number' => 'DEMO-CC-003', 'quantity' => 1]],
     ],
 ];
 
@@ -124,28 +158,45 @@ foreach ($categories as $category) {
 }
 
 $insertProduct = $pdo->prepare(
-    'INSERT INTO product (category_id, sku, name, price_cents)
-     VALUES (:category_id, :sku, :name, :price_cents)
-     ON CONFLICT (sku) DO NOTHING'
+    'INSERT INTO product
+        (category_id, brand, model, year, seats, transmission, fuel, doors, luggage,
+         air_conditioning, price_per_day, deposit_amount, status, plate_number, description)
+     VALUES
+        (:category_id, :brand, :model, :year, :seats, :transmission, :fuel, :doors, :luggage,
+         :air_conditioning, :price_per_day, :deposit_amount, \'disponible\', :plate_number, :description)
+     ON CONFLICT (plate_number) DO NOTHING'
 );
 $findProduct = $pdo->prepare(
-    'SELECT id, name, price_cents FROM product WHERE sku = :sku LIMIT 1'
+    'SELECT id, brand, model, price_per_day FROM product WHERE plate_number = :plate_number LIMIT 1'
 );
 $productDetails = [];
 foreach ($products as $product) {
     $insertProduct->execute([
         ':category_id' => $categoryIds[$product['category']],
-        ':sku' => $product['sku'],
-        ':name' => $product['name'],
-        ':price_cents' => $product['price_cents'],
+        ':brand' => $product['brand'],
+        ':model' => $product['model'],
+        ':year' => $product['year'],
+        ':seats' => $product['seats'],
+        ':transmission' => $product['transmission'],
+        ':fuel' => $product['fuel'],
+        ':doors' => $product['doors'],
+        ':luggage' => $product['luggage'],
+        ':air_conditioning' => $product['air_conditioning'],
+        ':price_per_day' => $product['price_per_day'],
+        ':deposit_amount' => $product['deposit_amount'],
+        ':plate_number' => $product['plate_number'],
+        ':description' => $product['description'],
     ]);
-    $findProduct->execute([':sku' => $product['sku']]);
-    $productDetails[$product['sku']] = $findProduct->fetch();
+    $findProduct->execute([':plate_number' => $product['plate_number']]);
+    $productDetails[$product['plate_number']] = $findProduct->fetch();
 }
 
 $insertOrder = $pdo->prepare(
-    'INSERT INTO "order" (reference, customer_id, status, ordered_at)
-     VALUES (:reference, :customer_id, :status, :ordered_at)
+    'INSERT INTO "order"
+        (reference, customer_id, status, pickup_date, return_date, pickup_location,
+         return_location, ordered_at)
+     VALUES (:reference, :customer_id, :status, :pickup_date, :return_date, :pickup_location,
+             :return_location, :ordered_at)
      ON CONFLICT (reference) DO NOTHING'
 );
 $insertOrderLine = $pdo->prepare(
@@ -157,10 +208,15 @@ $utc = new DateTimeZone('UTC');
 $now = new DateTimeImmutable('now', $utc);
 foreach ($customerOrderLines as $orderData) {
     $orderedAt = $now->modify('-' . $orderData['days_ago'] . ' days')->format('Y-m-d\TH:i:s.v\Z');
+    $pickupDate = $now->modify('-' . $orderData['days_ago'] . ' days');
     $insertOrder->execute([
         ':reference' => $orderData['reference'],
         ':customer_id' => $customerIds[$orderData['customer_email']],
         ':status' => $orderData['status'],
+        ':pickup_date' => $pickupDate->format('Y-m-d'),
+        ':return_date' => $pickupDate->modify('+1 day')->format('Y-m-d'),
+        ':pickup_location' => 'Agence centrale',
+        ':return_location' => 'Agence centrale',
         ':ordered_at' => $orderedAt,
     ]);
     if ($insertOrder->rowCount() === 0) {
@@ -169,13 +225,13 @@ foreach ($customerOrderLines as $orderData) {
 
     $orderId = (int) $pdo->lastInsertId();
     foreach ($orderData['lines'] as $line) {
-        $product = $productDetails[$line['sku']];
+        $product = $productDetails[$line['plate_number']];
         $insertOrderLine->execute([
             ':order_id' => $orderId,
             ':product_id' => $product['id'],
-            ':product_name_snapshot' => $product['name'],
+            ':product_name_snapshot' => $product['brand'] . ' ' . $product['model'],
             ':quantity' => $line['quantity'],
-            ':unit_price_cents' => $product['price_cents'],
+            ':unit_price_cents' => $product['price_per_day'],
         ]);
     }
 }

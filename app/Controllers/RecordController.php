@@ -15,7 +15,7 @@ final class RecordController
 {
     private const DEFINITIONS = [
         'customers' => ['title' => 'client', 'plural' => 'Clients', 'prefix' => '/clients'],
-        'products' => ['title' => 'produit', 'plural' => 'Produits', 'prefix' => '/produits'],
+        'products' => ['title' => 'véhicule', 'plural' => 'Véhicules', 'prefix' => '/produits'],
         'orders' => ['title' => 'commande', 'plural' => 'Commandes', 'prefix' => '/commandes'],
     ];
 
