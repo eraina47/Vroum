@@ -1,0 +1,314 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Vroum\Repositories;
+
+use PDO;
+
+final class UserRepository
+{
+    public function __construct(private readonly PDO $pdo)
+    {
+    }
+
+    public function findByEmail(string $email): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT id, display_name, email, password_hash, role, is_active,
+                    must_change_password, session_version, locale
+             FROM "user"
+             WHERE email = :email
+             LIMIT 1'
+        );
+        $statement->execute([':email' => $email]);
+        $user = $statement->fetch();
+
+        return $user === false ? null : $user;
+    }
+
+    public function findById(int $id): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT id, display_name, email, role, is_active,
+                    must_change_password, session_version, locale, pending_email, created_at
+             FROM "user"
+             WHERE id = :id
+             LIMIT 1'
+        );
+        $statement->execute([':id' => $id]);
+        $user = $statement->fetch();
+
+        return $user === false ? null : $user;
+    }
+
+    public function findByEmailForPasswordChange(int $id): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT id, password_hash, session_version, must_change_password
+             FROM "user"
+             WHERE id = :id
+             LIMIT 1'
+        );
+        $statement->execute([':id' => $id]);
+        $user = $statement->fetch();
+
+        return $user === false ? null : $user;
+    }
+
+    public function create(string $displayName, string $email, string $passwordHash): bool
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO "user" (display_name, email, password_hash)
+             VALUES (:display_name, :email, :password_hash)
+             ON CONFLICT (email) DO NOTHING'
+        );
+        $statement->execute([
+            ':display_name' => $displayName,
+            ':email' => $email,
+            ':password_hash' => $passwordHash,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function updatePasswordHash(int $id, string $passwordHash, bool $mustChange): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user"
+             SET password_hash = :password_hash,
+                 must_change_password = :must_change_password,
+                 session_version = session_version + 1
+             WHERE id = :id'
+        );
+        $statement->execute([
+            ':password_hash' => $passwordHash,
+            ':must_change_password' => $mustChange ? 1 : 0,
+            ':id' => $id,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function updateRole(int $id, string $role): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user" SET role = :role WHERE id = :id'
+        );
+        $statement->execute([
+            ':role' => $role,
+            ':id' => $id,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function updateProfile(int $id, string $displayName, string $locale): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user"
+             SET display_name = :display_name, locale = :locale
+             WHERE id = :id'
+        );
+        $statement->execute([
+            ':display_name' => $displayName,
+            ':locale' => $locale,
+            ':id' => $id,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function emailIsInUseByAnotherUser(int $id, string $email): bool
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT 1 FROM "user"
+             WHERE id <> :user_id
+               AND (email = :current_email OR pending_email = :pending_email)
+             LIMIT 1'
+        );
+        $statement->execute([
+            ':user_id' => $id,
+            ':current_email' => $email,
+            ':pending_email' => $email,
+        ]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    public function savePendingEmailChange(
+        int $id,
+        string $email,
+        string $tokenHash,
+        string $expiresAt
+    ): bool {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user"
+             SET pending_email = :pending_email,
+                 email_change_token_hash = :token_hash,
+                 email_change_expires_at = :expires_at
+             WHERE id = :user_id
+               AND email <> :new_email
+               AND NOT EXISTS (
+                   SELECT 1 FROM "user" AS other
+                   WHERE other.id <> :other_user_id
+                     AND (other.email = :candidate_email
+                          OR other.pending_email = :candidate_pending_email)
+               )'
+        );
+        $statement->execute([
+            ':pending_email' => $email,
+            ':token_hash' => $tokenHash,
+            ':expires_at' => $expiresAt,
+            ':user_id' => $id,
+            ':new_email' => $email,
+            ':other_user_id' => $id,
+            ':candidate_email' => $email,
+            ':candidate_pending_email' => $email,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function findPendingEmailChangeByToken(string $tokenHash): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT id, pending_email, email_change_expires_at
+             FROM "user"
+             WHERE email_change_token_hash = :token_hash
+             LIMIT 1'
+        );
+        $statement->execute([':token_hash' => $tokenHash]);
+        $change = $statement->fetch();
+
+        return $change === false ? null : $change;
+    }
+
+    public function confirmPendingEmailChange(string $tokenHash, string $now): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user"
+             SET email = pending_email,
+                 pending_email = NULL,
+                 email_change_token_hash = NULL,
+                 email_change_expires_at = NULL
+             WHERE email_change_token_hash = :token_hash
+               AND email_change_expires_at > :now
+               AND NOT EXISTS (
+                   SELECT 1 FROM "user" AS other
+                   WHERE other.id <> "user".id
+                     AND (other.email = "user".pending_email
+                          OR other.pending_email = "user".pending_email)
+               )'
+        );
+        $statement->execute([':token_hash' => $tokenHash, ':now' => $now]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function cancelPendingEmailChange(int $id, string $tokenHash): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user"
+             SET pending_email = NULL,
+                 email_change_token_hash = NULL,
+                 email_change_expires_at = NULL
+             WHERE id = :id AND email_change_token_hash = :token_hash'
+        );
+        $statement->execute([':id' => $id, ':token_hash' => $tokenHash]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function cancelPendingEmailChangeByToken(string $tokenHash): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user"
+             SET pending_email = NULL,
+                 email_change_token_hash = NULL,
+                 email_change_expires_at = NULL
+             WHERE email_change_token_hash = :token_hash'
+        );
+        $statement->execute([':token_hash' => $tokenHash]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function savePasswordResetToken(int $id, string $tokenHash, string $expiresAt): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user"
+             SET password_reset_token_hash = :token_hash,
+                 password_reset_expires_at = :expires_at
+             WHERE id = :id AND is_active = 1'
+        );
+        $statement->execute([
+            ':token_hash' => $tokenHash,
+            ':expires_at' => $expiresAt,
+            ':id' => $id,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function findPasswordResetByToken(string $tokenHash): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT id, password_reset_expires_at
+             FROM "user"
+             WHERE password_reset_token_hash = :token_hash AND is_active = 1
+             LIMIT 1'
+        );
+        $statement->execute([':token_hash' => $tokenHash]);
+        $reset = $statement->fetch();
+
+        return $reset === false ? null : $reset;
+    }
+
+    public function completePasswordReset(string $tokenHash, string $passwordHash, string $now): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user"
+             SET password_hash = :password_hash,
+                 must_change_password = 0,
+                 session_version = session_version + 1,
+                 password_reset_token_hash = NULL,
+                 password_reset_expires_at = NULL
+             WHERE password_reset_token_hash = :token_hash
+               AND password_reset_expires_at > :now
+               AND is_active = 1'
+        );
+        $statement->execute([
+            ':password_hash' => $passwordHash,
+            ':token_hash' => $tokenHash,
+            ':now' => $now,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function cancelPasswordResetByToken(string $tokenHash): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user"
+             SET password_reset_token_hash = NULL,
+                 password_reset_expires_at = NULL
+             WHERE password_reset_token_hash = :token_hash'
+        );
+        $statement->execute([':token_hash' => $tokenHash]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function listForAdministration(): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT id, display_name, email, role, is_active, must_change_password, created_at
+             FROM "user"
+             ORDER BY id DESC'
+        );
+        $statement->execute();
+
+        return $statement->fetchAll();
+    }
+}
