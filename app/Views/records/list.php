@@ -100,12 +100,19 @@ $statuses = ['en_attente' => 'En attente', 'confirmee' => 'Confirmée', 'en_cour
                         <td><?= \Vroum\Support\View::escape($record['phone'] ?? '') ?></td>
                         <td><?= \Vroum\Support\View::escape($record['address'] ?? '') ?></td>
                     <?php elseif ($entity === 'products'): ?>
+<<<<<<< HEAD
                         <td>
                             <img class="rounded" width="72" height="48"
                                  style="object-fit: cover;"
                                  src="<?= \Vroum\Support\View::escape(\Vroum\Support\View::productImage($record)) ?>"
                                  alt="">
                         </td>
+=======
+                        <td><img class="rounded" width="96" height="64"
+                                 src="<?= \Vroum\Support\View::escape(\Vroum\Support\View::vehicleImagePath((int) $record['id'], $record['image_path'] ?? null)) ?>"
+                                 alt="<?= \Vroum\Support\View::escape($record['brand'] . ' ' . $record['model']) ?>"
+                                 loading="lazy"></td>
+>>>>>>> 59368cb9a768e0a1fc6fffcf6127551e12ba403c
                         <td><strong><?= \Vroum\Support\View::escape($record['brand']) ?>
                                 <?= \Vroum\Support\View::escape($record['model']) ?></strong></td>
                         <td><?= \Vroum\Support\View::escape($record['category_name']) ?></td>

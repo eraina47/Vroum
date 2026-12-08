@@ -24,7 +24,11 @@ $prefix = $prefixes[$entity];
                 <?= \Vroum\Support\View::escape($record['plate_number']) ?>
             </p>
             <img class="img-fluid rounded mb-3"
+<<<<<<< HEAD
                  src="<?= \Vroum\Support\View::escape(\Vroum\Support\View::productImage($record)) ?>"
+=======
+                 src="<?= \Vroum\Support\View::escape(\Vroum\Support\View::vehicleImagePath((int) $record['id'], $record['image_path'] ?? null)) ?>"
+>>>>>>> 59368cb9a768e0a1fc6fffcf6127551e12ba403c
                  alt="<?= \Vroum\Support\View::escape($record['brand'] . ' ' . $record['model']) ?>">
             <h2 class="h4">
                 <?= \Vroum\Support\View::escape($record['brand']) ?>

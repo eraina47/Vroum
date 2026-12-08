@@ -42,6 +42,7 @@ final class View
         return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
+<<<<<<< HEAD
     public static function productImage(array $product): string
     {
         $imagePath = $product['image_path'] ?? null;
@@ -56,5 +57,19 @@ final class View
             . str_replace('/', DIRECTORY_SEPARATOR, ltrim($imagePath, '/'));
 
         return is_file($imageFile) ? $imagePath : '/images/cars/placeholder.png';
+=======
+    public static function vehicleImagePath(int $id, ?string $imagePath = null): string
+    {
+        $defaultImagePath = '/images/cars/' . $id . '.png';
+        if ($imagePath !== null && $imagePath !== '' && $imagePath !== $defaultImagePath) {
+            return $imagePath;
+        }
+
+        $imageFile = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'public'
+            . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'cars'
+            . DIRECTORY_SEPARATOR . $id . '.png';
+
+        return is_file($imageFile) ? $defaultImagePath : '/images/cars/placeholder.png';
+>>>>>>> 59368cb9a768e0a1fc6fffcf6127551e12ba403c
     }
 }

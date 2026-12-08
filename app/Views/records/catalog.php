@@ -8,9 +8,16 @@
         <?php foreach ($products as $product): ?>
             <div class="col-md-6 col-lg-4">
                 <article class="card shadow-sm h-100">
+<<<<<<< HEAD
                     <img class="card-img-top" src="<?= \Vroum\Support\View::escape(\Vroum\Support\View::productImage($product)) ?>"
                          alt="<?= \Vroum\Support\View::escape($product['brand'] . ' ' . $product['model']) ?>"
                          style="height: 220px; object-fit: cover;">
+=======
+                    <img class="card-img-top"
+                         src="<?= \Vroum\Support\View::escape(\Vroum\Support\View::vehicleImagePath((int) $product['id'], $product['image_path'] ?? null)) ?>"
+                         alt="<?= \Vroum\Support\View::escape($product['brand'] . ' ' . $product['model']) ?>"
+                         loading="lazy">
+>>>>>>> 59368cb9a768e0a1fc6fffcf6127551e12ba403c
                     <div class="card-body">
                         <p class="text-muted mb-1"><?= \Vroum\Support\View::escape($product['category_name']) ?></p>
                         <h2 class="h5">
