@@ -8,10 +8,10 @@ foreach ($dashboard['daily'] as $day) {
 <h1 class="h2 mb-4">Tableau de bord</h1>
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body">
-        <p class="text-muted mb-1">Commandes visibles</p><p class="fs-3 mb-0"><?= (int) $summary['order_count'] ?></p>
+        <p class="text-muted mb-1">Réservations visibles</p><p class="fs-3 mb-0"><?= (int) $summary['order_count'] ?></p>
     </div></div></div>
     <div class="col-sm-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body">
-        <p class="text-muted mb-1">Commandes du jour</p><p class="fs-3 mb-0"><?= (int) $summary['today_count'] ?></p>
+        <p class="text-muted mb-1">Réservations du jour</p><p class="fs-3 mb-0"><?= (int) $summary['today_count'] ?></p>
     </div></div></div>
     <div class="col-sm-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body">
         <p class="text-muted mb-1">En attente</p><p class="fs-3 mb-0"><?= (int) $summary['pending_count'] ?></p>

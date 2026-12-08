@@ -129,7 +129,7 @@ $categories = $pdo->query('SELECT name FROM category ORDER BY id')->fetchAll(PDO
 $options = $pdo->query('SELECT name FROM rental_option ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
 if (
     $categories !== ['Citadine', 'Berline', 'SUV', '4x4', 'Minibus', 'Utilitaire']
-    || $options !== ['Siège bébé', 'GPS', 'Conducteur supplémentaire', 'Chauffeur']
+    || $options !== ['GPS', 'Conducteur supplémentaire', 'Chauffeur']
 ) {
     throw new RuntimeException('Les catégories ou options de location initiales sont incorrectes.');
 }
@@ -306,6 +306,7 @@ $expectConstraintFailure(
 );
 if (
     (int) $pdo->query('SELECT COUNT(*) FROM order_line_rental_option')->fetchColumn() !== 1
+    || (int) $pdo->query('SELECT total_cents FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 14000
     || $pdo->query('PRAGMA foreign_key_check')->fetchAll() !== []
 ) {
     throw new RuntimeException('La liaison des options de location ou les clés étrangères sont incorrectes.');

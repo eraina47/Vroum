@@ -4,15 +4,17 @@ $modifyPermissions = ['customers' => 'customers.modify', 'products' => 'products
 $deletePermissions = ['customers' => 'customers.delete', 'products' => 'products.delete', 'orders' => 'orders.delete'];
 $role = is_array($currentUser ?? null) ? ($currentUser['role'] ?? null) : null;
 $prefix = $prefixes[$entity];
+$dateTimeZone = new DateTimeZone('UTC');
+$rentalDays = $entity === 'orders'
+    ? (int) (new DateTimeImmutable($record['pickup_date'], $dateTimeZone))->diff(
+        new DateTimeImmutable($record['return_date'], $dateTimeZone)
+    )->format('%a')
+    : 0;
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title) ?></h1>
-<<<<<<< HEAD
     <a class="btn btn-outline-secondary"
-       href="<?= \Vroum\Support\View::escape($backUrl ?? $prefix) ?>">Retour à la liste</a>
-=======
-    <a class="btn btn-outline-secondary" href="<?= \Vroum\Support\View::escape($returnUrl ?? $prefix) ?>">Retour à la liste</a>
->>>>>>> 7daf91e5ff740213ac3a5d9e2661933699b5a585
+       href="<?= \Vroum\Support\View::escape($backUrl ?? $returnUrl ?? $prefix) ?>">Retour à la liste</a>
 </div>
 <section class="card shadow-sm">
     <div class="card-body p-4">
@@ -25,8 +27,7 @@ $prefix = $prefixes[$entity];
             </dl>
         <?php elseif ($entity === 'products'): ?>
             <p class="text-muted">
-                <?= \Vroum\Support\View::escape($record['category_name']) ?> ·
-                <?= \Vroum\Support\View::escape($record['plate_number']) ?>
+                <?= \Vroum\Support\View::escape($record['category_name']) ?>
             </p>
             <img class="img-fluid rounded mb-3"
                  src="<?= \Vroum\Support\View::escape(\Vroum\Support\View::vehicleImagePath((int) $record['id'], $record['image_path'] ?? null)) ?>"
@@ -57,9 +58,10 @@ $prefix = $prefixes[$entity];
                 <?= number_format((int) $record['price_per_day'] / 100, 2, ',', ' ') ?> € / jour
             </p>
         <?php else: ?>
-            <h2 class="h4"><?= \Vroum\Support\View::escape($record['reference']) ?></h2>
+            <h2 class="h4">Réservation <?= \Vroum\Support\View::escape($record['reference']) ?></h2>
             <p>Client : <?= \Vroum\Support\View::escape($record['customer_name']) ?></p>
-            <p>Statut : <?= \Vroum\Support\View::escape($record['status']) ?></p>
+            <?php $orderStatuses = ['en_attente' => 'En attente', 'confirmee' => 'Confirmée', 'en_cours' => 'En cours', 'terminee' => 'Terminée', 'annulee' => 'Annulée / refusée']; ?>
+            <p>Statut : <?= \Vroum\Support\View::escape($orderStatuses[$record['status']] ?? $record['status']) ?></p>
             <p>
                 Du <?= \Vroum\Support\View::escape($record['pickup_date']) ?>
                 (<?= \Vroum\Support\View::escape($record['pickup_location']) ?>)
@@ -68,23 +70,50 @@ $prefix = $prefixes[$entity];
             </p>
             <div class="table-responsive">
                 <table class="table">
-                    <thead><tr><th>Produit</th><th>Quantité</th><th>Prix unitaire</th><th class="text-end">Sous-total</th></tr></thead>
+                    <thead><tr><th>Voiture</th><th>Quantité</th><th>Prix / jour</th><th>Options</th><th class="text-end">Sous-total</th></tr></thead>
                     <tbody>
                     <?php foreach ($record['lines'] as $line): ?>
                         <tr>
                             <td><?= \Vroum\Support\View::escape($line['name']) ?></td>
                             <td><?= (int) $line['quantity'] ?></td>
                             <td><?= number_format((int) $line['unit_price_cents'] / 100, 2, ',', ' ') ?> €</td>
-                            <td class="text-end"><?= number_format((int) $line['unit_price_cents'] * (int) $line['quantity'] / 100, 2, ',', ' ') ?> €</td>
+                            <td><?= \Vroum\Support\View::escape($line['rental_options'] ?: 'Aucune') ?></td>
+                            <td class="text-end">
+                                <?= number_format(
+                                    ((int) $line['unit_price_cents'] * $rentalDays
+                                        + (int) $line['options_total_cents'])
+                                        * (int) $line['quantity'] / 100,
+                                    2,
+                                    ',',
+                                    ' '
+                                ) ?> €
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
-                    <tfoot><tr><th colspan="3">Total</th>
+                    <tfoot><tr><th colspan="4">Total</th>
                         <th class="text-end"><?= number_format((int) $record['total_cents'] / 100, 2, ',', ' ') ?> €</th></tr></tfoot>
                 </table>
             </div>
         <?php endif; ?>
 
+        <?php if ($entity === 'orders'
+            && $record['status'] === 'en_attente'
+            && \Vroum\Support\Permissions::canAccessAllRecords($role)): ?>
+            <div class="d-flex gap-2 mb-3">
+                <form method="post" action="/commandes/<?= (int) $record['id'] ?>/decision">
+                    <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
+                    <input type="hidden" name="decision" value="confirm">
+                    <button class="btn btn-success" type="submit">Confirmer</button>
+                </form>
+                <form method="post" action="/commandes/<?= (int) $record['id'] ?>/decision"
+                      onsubmit="return confirm('Refuser cette réservation ?')">
+                    <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
+                    <input type="hidden" name="decision" value="refuse">
+                    <button class="btn btn-danger" type="submit">Refuser</button>
+                </form>
+            </div>
+        <?php endif; ?>
         <?php if (\Vroum\Support\Permissions::allows($role, $modifyPermissions[$entity])): ?>
             <a class="btn btn-primary" href="<?= $prefix ?>/<?= (int) $record['id'] ?>/edit">Modifier</a>
         <?php endif; ?>

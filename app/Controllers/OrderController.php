@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Vroum\Controllers;
 
 use Vroum\Services\RecordService;
+use Vroum\Support\Csrf;
+use Vroum\Support\FlashMessage;
 use Vroum\Support\HttpErrorResponder;
+use Vroum\Support\Permissions;
 use Vroum\Support\View;
 
 final class OrderController
@@ -17,7 +20,7 @@ final class OrderController
     public function index(): void
     {
         View::render('records/list', [
-            'title' => 'Commandes',
+            'title' => 'Réservations',
             'entity' => 'orders',
             'records' => $this->records->list('orders', $_GET, $_SESSION['current_user'] ?? null),
         ]);
@@ -35,9 +38,70 @@ final class OrderController
         }
 
         View::render('records/show', [
-            'title' => 'Détail de la commande',
+            'title' => 'Détail de la réservation',
             'entity' => 'orders',
             'record' => $record,
+        ]);
+    }
+
+    public function decide(string $id): void
+    {
+        $user = $_SESSION['current_user'] ?? null;
+        $role = is_array($user) ? ($user['role'] ?? null) : null;
+        if (!Permissions::canAccessAllRecords($role)) {
+            HttpErrorResponder::forbidden();
+            return;
+        }
+        if (!Csrf::isValid($_POST['_csrf'] ?? null)) {
+            \Flight::response()->status(400);
+            View::render('errors/400', ['title' => 'Requête expirée']);
+            return;
+        }
+
+        $orderId = filter_var($id, FILTER_VALIDATE_INT);
+        $record = $orderId === false ? null : $this->records->find('orders', (int) $orderId, $user);
+        if ($record === null) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+
+        $decision = $_POST['decision'] ?? null;
+        if (!in_array($decision, ['confirm', 'refuse'], true)) {
+            FlashMessage::set('error', 'Décision invalide.');
+        } elseif ($record['status'] !== 'en_attente') {
+            FlashMessage::set('error', 'Seule une réservation en attente peut être confirmée ou refusée.');
+        } else {
+            $this->records->update(
+                'orders',
+                (int) $record['id'],
+                ['status' => $decision === 'confirm' ? 'confirmee' : 'annulee'],
+                $user
+            );
+            FlashMessage::set(
+                'success',
+                $decision === 'confirm' ? 'Réservation confirmée.' : 'Réservation refusée.'
+            );
+        }
+
+        header('Location: /commandes/' . (int) $record['id'], true, 303);
+        exit;
+    }
+
+    public function confirmation(string $id): void
+    {
+        $orderId = filter_var($id, FILTER_VALIDATE_INT);
+        $record = $orderId === false
+            ? null
+            : $this->records->find('orders', (int) $orderId, $_SESSION['current_user'] ?? null);
+        if ($record === null) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+
+        View::render('records/order_confirmation', [
+            'title' => 'Réservation confirmée',
+            'reference' => $record['reference'],
+            'orderId' => (int) $record['id'],
         ]);
     }
 

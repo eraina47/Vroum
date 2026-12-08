@@ -45,6 +45,14 @@ $legacyUserInsert->execute([
     ':password_hash' => password_hash('legacy-validation-password', PASSWORD_BCRYPT, ['cost' => 12]),
     ':role' => 'administrateur',
 ]);
+$legacyPdo->exec(
+    'CREATE TABLE rental_option (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE
+            CHECK (name IN (\'Siège bébé\', \'GPS\', \'Conducteur supplémentaire\', \'Chauffeur\'))
+    );
+    INSERT INTO rental_option (name) VALUES (\'GPS\'), (\'Siège bébé\');'
+);
 migrate_database($legacyPdo);
 $legacyColumnQuery = $legacyPdo->prepare('PRAGMA table_info("user")');
 $legacyColumnQuery->execute();
@@ -57,6 +65,12 @@ $legacyUserQuery = $legacyPdo->prepare(
 );
 $legacyUserQuery->execute([':email' => 'legacy-admin@example.test']);
 $migratedLegacyUser = $legacyUserQuery->fetch();
+$migratedOption = $legacyPdo->query(
+    'SELECT price_cents, billing_mode FROM rental_option WHERE name = \'GPS\''
+)->fetch();
+$removedLegacyOption = $legacyPdo->query(
+    'SELECT COUNT(*) FROM rental_option WHERE name = \'Siège bébé\''
+)->fetchColumn();
 if (
     !in_array('must_change_password', $legacyColumns, true)
     || !in_array('session_version', $legacyColumns, true)
@@ -71,6 +85,10 @@ if (
     || (int) $migratedLegacyUser['must_change_password'] !== 0
     || (int) $migratedLegacyUser['session_version'] !== 0
     || $migratedLegacyUser['locale'] !== 'fr'
+    || $migratedOption === false
+    || (int) $migratedOption['price_cents'] !== 500
+    || $migratedOption['billing_mode'] !== 'per_day'
+    || (int) $removedLegacyOption !== 0
 ) {
     throw new RuntimeException('La migration des sessions et mots de passe existants a échoué.');
 }
@@ -91,6 +109,16 @@ if ($service->register('Duplicate User', $email, $password)) {
 $user = $users->findByEmail($email);
 if ($user === null || $user['role'] !== 'utilisateur' || (int) $user['is_active'] !== 1) {
     throw new RuntimeException('Le compte inscrit n’a pas le rôle ou l’état par défaut attendu.');
+}
+$customer = $pdo->prepare('SELECT name, email FROM customer WHERE user_id = :user_id AND supprime_le IS NULL');
+$customer->execute([':user_id' => $user['id']]);
+$customerProfile = $customer->fetch();
+if (
+    $customerProfile === false
+    || $customerProfile['name'] !== 'Test User'
+    || $customerProfile['email'] !== $email
+) {
+    throw new RuntimeException('La fiche client du compte inscrit n’a pas été créée.');
 }
 if ($user['password_hash'] === $password || !password_verify($password, $user['password_hash'])) {
     throw new RuntimeException('Le mot de passe n’est pas stocké sous forme de hash valide.');

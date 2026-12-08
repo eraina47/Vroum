@@ -2,7 +2,7 @@
 $definitions = [
     'customers' => ['singular' => 'client', 'prefix' => '/clients', 'canView' => 'customers.view', 'canCreate' => 'customers.create', 'canModify' => 'customers.modify', 'canDelete' => 'customers.delete'],
     'products' => ['singular' => 'véhicule', 'prefix' => '/produits', 'canView' => 'products.view', 'canCreate' => 'products.create', 'canModify' => 'products.modify', 'canDelete' => 'products.delete'],
-    'orders' => ['singular' => 'commande', 'prefix' => '/commandes', 'canView' => 'orders.view', 'canCreate' => 'orders.create', 'canModify' => 'orders.modify', 'canDelete' => 'orders.delete'],
+    'orders' => ['singular' => 'réservation', 'prefix' => '/commandes', 'createUrl' => '/commandes/nouveau', 'canView' => 'orders.view', 'canCreate' => 'orders.create', 'canModify' => 'orders.modify', 'canDelete' => 'orders.delete'],
 ];
 $definition = $definitions[$entity];
 $role = is_array($currentUser ?? null) ? ($currentUser['role'] ?? null) : null;
@@ -14,7 +14,10 @@ $statuses = ['en_attente' => 'En attente', 'confirmee' => 'Confirmée', 'en_cour
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title) ?></h1>
     <?php if ($canCreate): ?>
-        <a class="btn btn-primary" href="<?= $definition['prefix'] ?>/new">Créer un <?= $definition['singular'] ?></a>
+        <a class="btn btn-primary" href="<?= $definition['createUrl'] ?? $definition['prefix'] . '/new' ?>">
+            Créer <?= $entity === 'orders' ? 'une ' : 'un ' ?>
+            <?= $definition['singular'] ?>
+        </a>
     <?php endif; ?>
 </div>
 <form class="card shadow-sm mb-3" method="get" action="<?= $definition['prefix'] ?>">

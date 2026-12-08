@@ -31,7 +31,12 @@ final class View
 
         extract($data, EXTR_SKIP);
         ob_start();
-        require $viewPath;
+        try {
+            require $viewPath;
+        } catch (\Throwable $exception) {
+            ob_end_clean();
+            throw $exception;
+        }
         $content = ob_get_clean();
 
         require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'Views' . DIRECTORY_SEPARATOR . 'layout.php';

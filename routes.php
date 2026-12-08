@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Vroum\Controllers\AuthController;
 use Vroum\Controllers\CatalogController;
+use Vroum\Controllers\OrderController;
 use Vroum\Controllers\ProductController;
+use Vroum\Controllers\RecordController;
 use Vroum\Middleware\AuthMiddleware;
 use Vroum\Middleware\RoleMiddleware;
 use Vroum\Repositories\RecordRepository;
@@ -40,9 +42,12 @@ $authController = new AuthController(
     $passwordResetService,
     $resetRequests
 );
-$records = new RecordService(new RecordRepository($pdo));
-$catalogController = new CatalogController($records, new AvailabilityService($pdo));
+$availability = new AvailabilityService($pdo);
+$records = new RecordService(new RecordRepository($pdo), $availability);
+$catalogController = new CatalogController($records, $availability);
 $productController = new ProductController($records);
+$orderController = new OrderController($records);
+$recordController = new RecordController($records);
 $authenticated = new AuthMiddleware($userRepository);
 
 \Flight::map('notFound', static function (): void {
@@ -71,7 +76,41 @@ $authenticated = new AuthMiddleware($userRepository);
 \Flight::group('/produits', static function () use ($productController): void {
     \Flight::route('GET /', [$productController, 'index']);
     \Flight::route('GET /@id:[0-9]+', [$productController, 'show']);
+}, [$authenticated, new RoleMiddleware('products.manage')]);
+\Flight::group('/produits', static function () use ($recordController): void {
+    \Flight::route('GET /new', static function () use ($recordController): void {
+        $recordController->createForm('products');
+    });
+}, [$authenticated, new RoleMiddleware('products.create')]);
+\Flight::group('/produits', static function () use ($recordController): void {
+    \Flight::route('POST /', static function () use ($recordController): void {
+        $recordController->create('products');
+    });
+}, [$authenticated, new RoleMiddleware('products.create')]);
+\Flight::group('/voitures', static function () use ($productController): void {
+    \Flight::route('GET /@id:[0-9]+', [$productController, 'vehicleDetail']);
 }, [new RoleMiddleware('products.view', true, true)]);
+\Flight::group('/voitures', static function () use ($productController): void {
+    \Flight::route('POST /@id:[0-9]+/disponibilite', [$productController, 'setAvailability']);
+}, [$authenticated, new RoleMiddleware('products.modify')]);
+\Flight::group('/commandes', static function () use ($orderController): void {
+    \Flight::route('GET /@id:[0-9]+/confirmation', [$orderController, 'confirmation']);
+    \Flight::route('GET /', [$orderController, 'index']);
+    \Flight::route('GET /@id:[0-9]+', [$orderController, 'show']);
+}, [$authenticated, new RoleMiddleware('orders.view')]);
+\Flight::group('/commandes', static function () use ($orderController): void {
+    \Flight::route('POST /@id:[0-9]+/decision', [$orderController, 'decide']);
+}, [$authenticated, new RoleMiddleware('orders.modify')]);
+\Flight::group('/commandes/nouveau', static function () use ($recordController): void {
+    \Flight::route('GET /', static function () use ($recordController): void {
+        $recordController->createForm('orders');
+    });
+}, [$authenticated, new RoleMiddleware('orders.create')]);
+\Flight::group('/commandes', static function () use ($recordController): void {
+    \Flight::route('POST /', static function () use ($recordController): void {
+        $recordController->create('orders');
+    });
+}, [$authenticated, new RoleMiddleware('orders.create')]);
 
 \Flight::group('/logout', static function () use ($authController): void {
     \Flight::route('POST /', [$authController, 'logout']);

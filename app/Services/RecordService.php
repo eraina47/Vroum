@@ -6,12 +6,15 @@ namespace Vroum\Services;
 
 use InvalidArgumentException;
 use Vroum\Repositories\RecordRepository;
+use Vroum\Support\FieldValidationException;
 use Vroum\Support\Permissions;
 
 final class RecordService
 {
-    public function __construct(private readonly RecordRepository $records)
-    {
+    public function __construct(
+        private readonly RecordRepository $records,
+        private readonly AvailabilityService $availability
+    ) {
     }
 
     public function list(string $entity, array $filters, ?array $user): array
@@ -25,15 +28,14 @@ final class RecordService
         );
     }
 
-<<<<<<< HEAD
     public function searchCatalog(array $filters, int $page, bool $includeUnavailable): array
     {
         return $this->records->searchCatalog($filters, $page, $includeUnavailable);
-=======
+    }
+
     public function catalogPage(array $filters, int $page, int $pageSize = 12): array
     {
         return $this->records->catalogPage($filters, $page, $pageSize);
->>>>>>> 7daf91e5ff740213ac3a5d9e2661933699b5a585
     }
 
     public function find(string $entity, int $id, ?array $user): ?array
@@ -41,20 +43,93 @@ final class RecordService
         return $this->records->find($entity, $id, $this->ownerId($user));
     }
 
+    public function vehicleDetail(int $id): ?array
+    {
+        return $this->records->vehicleDetail($id);
+    }
+
+    public function vehicleReservations(int $id, string $today): array
+    {
+        return $this->records->vehicleReservations($id, $today);
+    }
+
+    public function similarVehicles(int $categoryId, int $exceptId): array
+    {
+        return $this->records->similarVehicles($categoryId, $exceptId);
+    }
+
+    public function rentalOptions(): array
+    {
+        return $this->records->rentalOptions();
+    }
+
+    public function rentalOptionExists(int $id): bool
+    {
+        return $this->records->rentalOptionExists($id);
+    }
+
+    /**
+     * Rend un véhicule disponible ou indisponible pour les clients.
+     * Retourne un message d'erreur, ou null si tout s'est bien passé.
+     */
+    public function setVehicleAvailability(int $id, bool $available): ?string
+    {
+        if ($this->records->vehicleDetail($id) === null) {
+            return 'Véhicule introuvable.';
+        }
+        if (!$available) {
+            $this->records->setProductStatus($id, 'hors_service');
+
+            return null;
+        }
+
+        $current = $this->records->activeOrdersForProductOnDate($id, gmdate('Y-m-d'));
+        foreach ($current as $order) {
+            if ((int) $order['line_count'] > 1) {
+                return 'Ce véhicule fait partie d’une réservation de plusieurs voitures en cours : '
+                    . 'terminez ou refusez cette réservation depuis la page Réservations.';
+            }
+        }
+
+        $this->records->transaction(function () use ($id, $current): void {
+            $this->records->setProductStatus($id, 'disponible');
+            foreach ($current as $order) {
+                $this->records->setOrderStatusById(
+                    (int) $order['id'],
+                    $order['status'] === 'en_attente' ? 'annulee' : 'terminee'
+                );
+            }
+        });
+
+        return null;
+    }
+
+    public function customerForUser(int $userId): ?array
+    {
+        return $this->records->customerForUser($userId);
+    }
+
     public function formOptions(string $entity, ?array $user): array
     {
         return match ($entity) {
             'products' => ['categories' => $this->records->categories()],
             'orders' => [
-                'customers' => $this->records->listRecords(
-                    'customers',
-                    ['sort' => 'name', 'direction' => 'asc'],
-                    $this->ownerId($user),
-                    false,
-                    1,
-                    100
-                ),
+                'isSelfBooking' => ($user['role'] ?? null) === 'utilisateur',
+                'customer' => ($user['role'] ?? null) === 'utilisateur'
+                    ? $this->customerForCurrentUser($user)
+                    : null,
+                'customers' => ($user['role'] ?? null) === 'utilisateur'
+                    ? []
+                    : $this->records->listRecords(
+                        'customers',
+                        ['sort' => 'name', 'direction' => 'asc'],
+                        $this->ownerId($user),
+                        false,
+                        1,
+                        100
+                    ),
                 'products' => $this->records->activeProducts(),
+                'rentalOptions' => $this->records->rentalOptions(),
             ],
             default => [],
         };
@@ -69,8 +144,16 @@ final class RecordService
             ),
             'products' => $this->records->createProduct($this->productData($input)),
             'orders' => $this->records->createOrder(
-                $this->orderData($input),
-                $this->ownerId($user)
+                $this->orderData($input, $user),
+                $this->ownerId($user),
+                function (int $productId, string $pickupDate, string $returnDate, int $fieldIndex): void {
+                    if (!$this->availability->isAvailable($productId, $pickupDate, $returnDate)) {
+                        throw new FieldValidationException(
+                            'product_id_' . $fieldIndex,
+                            "Cette voiture n'est plus disponible sur ces dates"
+                        );
+                    }
+                }
             ),
             default => throw new InvalidArgumentException('Type de fiche inconnu.'),
         };
@@ -202,37 +285,114 @@ final class RecordService
         ];
     }
 
-    private function orderData(array $input): array
+    private function orderData(array $input, ?array $user): array
     {
-        $customerId = $this->positiveInteger($input['customer_id'] ?? null, 'Choisissez un client.');
-        $pickupDate = $this->isoDate($input['pickup_date'] ?? null, 'Saisissez une date de départ valide.');
-        $returnDate = $this->isoDate($input['return_date'] ?? null, 'Saisissez une date de retour valide.');
+        if (($user['role'] ?? null) === 'utilisateur') {
+            $customer = $this->customerForCurrentUser($user);
+            if ($customer === null) {
+                throw new FieldValidationException(
+                    'customer_id',
+                    'Aucune fiche client active n’est associée à votre compte.'
+                );
+            }
+            $customerId = (int) $customer['id'];
+        } else {
+            $customerId = $this->orderInteger(
+                $input['customer_id'] ?? null,
+                'customer_id',
+                'Choisissez un client.'
+            );
+        }
+
+        $pickupDate = $this->orderDate(
+            $input['pickup_date'] ?? null,
+            'pickup_date',
+            'Saisissez une date de départ valide.'
+        );
+        $today = new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
+        if ($pickupDate < $today->format('Y-m-d')) {
+            throw new FieldValidationException(
+                'pickup_date',
+                'La date de départ ne peut pas être antérieure à aujourd’hui.'
+            );
+        }
+        $returnDate = $this->orderDate(
+            $input['return_date'] ?? null,
+            'return_date',
+            'Saisissez une date de retour valide.'
+        );
         if ($returnDate <= $pickupDate) {
-            throw new InvalidArgumentException('La date de retour doit être postérieure à la date de départ.');
+            throw new FieldValidationException(
+                'return_date',
+                'La date de retour doit être postérieure à la date de départ.'
+            );
         }
         $productIds = $input['product_id'] ?? [];
-        $quantities = $input['quantity'] ?? [];
-        if (!is_array($productIds) || !is_array($quantities)) {
-            throw new InvalidArgumentException('Les lignes de commande sont invalides.');
+        $optionIdsByLine = $input['option_ids'] ?? [];
+        if (!is_array($productIds)) {
+            throw new FieldValidationException('product_id_0', 'Choisissez au moins une voiture.');
+        }
+        if (!is_array($optionIdsByLine)) {
+            throw new FieldValidationException('option_ids_0', 'Les options sélectionnées sont invalides.');
         }
 
         $lines = [];
+        $seenProducts = [];
         foreach ($productIds as $index => $productIdValue) {
-            $quantityValue = $quantities[$index] ?? null;
-            if (($productIdValue === '' || $productIdValue === null)
-                && ($quantityValue === '' || $quantityValue === null)
-            ) {
+            $fieldIndex = filter_var((string) $index, FILTER_VALIDATE_INT);
+            if ($fieldIndex === false || $fieldIndex < 0) {
+                throw new FieldValidationException('product_id_0', 'Une ligne de voiture est invalide.');
+            }
+            $productField = 'product_id_' . $fieldIndex;
+            $optionField = 'option_ids_' . $fieldIndex;
+            $selectedOptionIds = $optionIdsByLine[$index] ?? [];
+            if (!is_array($selectedOptionIds)) {
+                throw new FieldValidationException($optionField, 'Les options sélectionnées sont invalides.');
+            }
+            if ($productIdValue === '' || $productIdValue === null) {
+                if ($selectedOptionIds !== []) {
+                    throw new FieldValidationException($productField, 'Choisissez une voiture pour ses options.');
+                }
                 continue;
             }
-            $productId = $this->positiveInteger($productIdValue, 'Choisissez un produit pour chaque ligne.');
-            $quantity = $this->positiveInteger($quantityValue, 'La quantité doit être un entier positif.');
-            if ($quantity > 10000) {
-                throw new InvalidArgumentException('La quantité maximale par ligne est de 10 000.');
+            $productId = $this->orderInteger(
+                $productIdValue,
+                $productField,
+                'Choisissez une voiture valide.'
+            );
+            if (isset($seenProducts[$productId])) {
+                throw new FieldValidationException(
+                    $productField,
+                    'Cette voiture ne peut apparaître qu’une seule fois dans la réservation.'
+                );
             }
-            $lines[$productId] = ($lines[$productId] ?? 0) + $quantity;
+            $seenProducts[$productId] = true;
+
+            $normalizedOptions = [];
+            foreach ($selectedOptionIds as $optionIdValue) {
+                $optionId = $this->orderInteger(
+                    $optionIdValue,
+                    $optionField,
+                    'Choisissez une option valide.'
+                );
+                if (
+                    isset($normalizedOptions[$optionId])
+                    || !$this->records->rentalOptionExists($optionId)
+                ) {
+                    throw new FieldValidationException($optionField, 'Une option sélectionnée est invalide.');
+                }
+                $normalizedOptions[$optionId] = $optionId;
+            }
+
+            $lines[] = [
+                'product_id' => $productId,
+                'quantity' => 1,
+                'rental_option_ids' => array_values($normalizedOptions),
+                'field_index' => $fieldIndex,
+            ];
         }
         if ($lines === []) {
-            throw new InvalidArgumentException('Ajoutez au moins un produit à la commande.');
+            throw new FieldValidationException('product_id_0', 'Choisissez au moins une voiture.');
         }
 
         $reference = 'VRM-' . gmdate('ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
@@ -242,17 +402,50 @@ final class RecordService
             'reference' => $reference,
             'pickup_date' => $pickupDate,
             'return_date' => $returnDate,
-            'pickup_location' => $this->requiredText($input, 'pickup_location', 250, 'Le lieu de départ est obligatoire.'),
-            'return_location' => $this->requiredText($input, 'return_location', 250, 'Le lieu de retour est obligatoire.'),
-            'lines' => array_map(
-                static fn (int $productId, int $quantity): array => [
-                    'product_id' => $productId,
-                    'quantity' => $quantity,
-                ],
-                array_keys($lines),
-                array_values($lines)
+            'pickup_location' => $this->orderText(
+                $input['pickup_location'] ?? null,
+                'pickup_location',
+                'Le lieu de départ est obligatoire.'
             ),
+            'return_location' => $this->orderText(
+                $input['return_location'] ?? null,
+                'return_location',
+                'Le lieu de retour est obligatoire.'
+            ),
+            'lines' => $lines,
         ];
+    }
+
+    private function orderInteger(mixed $value, string $field, string $message): int
+    {
+        $integer = filter_var($value, FILTER_VALIDATE_INT);
+        if ($integer === false || $integer < 1) {
+            throw new FieldValidationException($field, $message);
+        }
+
+        return $integer;
+    }
+
+    private function orderDate(mixed $value, string $field, string $message): string
+    {
+        if (!is_string($value)) {
+            throw new FieldValidationException($field, $message);
+        }
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, new \DateTimeZone('UTC'));
+        if ($date === false || $date->format('Y-m-d') !== $value) {
+            throw new FieldValidationException($field, $message);
+        }
+
+        return $value;
+    }
+
+    private function orderText(mixed $value, string $field, string $message): string
+    {
+        if (!is_string($value) || trim($value) === '' || mb_strlen(trim($value), 'UTF-8') > 250) {
+            throw new FieldValidationException($field, $message);
+        }
+
+        return trim($value);
     }
 
     private function orderStatus(mixed $status): string
@@ -357,6 +550,29 @@ final class RecordService
         }
 
         return $userId;
+    }
+
+    private function customerForCurrentUser(?array $user): ?array
+    {
+        $userId = $this->requiredUserId($user);
+        $customer = $this->records->customerForUser($userId);
+        if ($customer !== null) {
+            return $customer;
+        }
+
+        $name = trim((string) ($user['display_name'] ?? ''));
+        if ($name === '') {
+            return null;
+        }
+        $email = trim((string) ($user['email'] ?? ''));
+        $this->records->createCustomer([
+            'name' => $name,
+            'email' => $email === '' ? null : $email,
+            'phone' => null,
+            'address' => null,
+        ], $userId);
+
+        return $this->records->customerForUser($userId);
     }
 
     private function ownerId(?array $user): ?int

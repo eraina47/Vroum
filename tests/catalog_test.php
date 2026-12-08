@@ -64,7 +64,7 @@ $pdo->prepare(
 ]);
 
 $controller = new CatalogController(
-    new RecordService(new RecordRepository($pdo)),
+    new RecordService(new RecordRepository($pdo), new AvailabilityService($pdo)),
     new AvailabilityService($pdo)
 );
 $_GET = [];
@@ -99,7 +99,6 @@ if (
 
 $_GET = [
     'q' => 'Toyota',
-<<<<<<< HEAD
     'pickup_location' => 'Paris',
     'pickup_date' => $today->modify('+10 days')->format('Y-m-d'),
     'return_date' => $today->modify('+12 days')->format('Y-m-d'),
@@ -112,66 +111,12 @@ if (
     || !str_contains($searchForm, 'value="Toyota"')
     || str_contains($searchForm, 'value="Paris"')
     || str_contains($searchForm, 'Date de départ')
-    || !str_contains($searchForm, 'href="/produits/' . $productIds[2] . '?_catalog=home&amp;q=Toyota"')
+    || !str_contains($searchForm, 'href="/voitures/' . $productIds[2] . '?_catalog=home&amp;q=Toyota"')
 ) {
     throw new RuntimeException('La recherche par nom n’affiche pas les résultats cliquables vers les fiches.');
 }
 
 $_GET = [];
-=======
-    'pickup_location' => 'Agence centrale',
-    'pickup_date' => $today->format('Y-m-d'),
-    'return_date' => $today->modify('+1 day')->format('Y-m-d'),
-];
-ob_start();
-$controller->home();
-$searchedHome = (string) ob_get_clean();
-if (
-    substr_count($searchedHome, '<article class="card') !== 1
-    || !str_contains($searchedHome, '75,00 € estimés')
-    || !str_contains($searchedHome, 'Agence centrale')
-    || !str_contains($searchedHome, 'return=%2Faccueil%3Fq%3DToyota')
-) {
-    throw new RuntimeException('La recherche de la page d’accueil ou son estimation est incorrecte.');
-}
-
-$_GET['available_only'] = '1';
-ob_start();
-$controller->home();
-$availableHome = (string) ob_get_clean();
-if (substr_count($availableHome, '<article class="card') !== 1) {
-    throw new RuntimeException('Le filtre de disponibilité ne respecte pas la période demandée.');
-}
-
-$_GET['budget_max'] = '74.99';
-ob_start();
-$controller->home();
-$overBudgetHome = (string) ob_get_clean();
-if (
-    str_contains($overBudgetHome, '<article class="card')
-    || !str_contains($overBudgetHome, 'Aucune voiture ne correspond')
-) {
-    throw new RuntimeException('Le budget maximum ne filtre pas le total estimé.');
-}
-
-$_GET = ['pickup_date' => $today->format('Y-m-d')];
-ob_start();
-$controller->home();
-$invalidPeriodHome = (string) ob_get_clean();
-if (!str_contains($invalidPeriodHome, 'Saisissez des dates de départ et de retour valides')) {
-    throw new RuntimeException('Une période de recherche invalide n’est pas signalée.');
-}
-
-$productController = new ProductController(new RecordService(new RecordRepository($pdo)));
-$_GET = ['return' => '/accueil?q=Toyota&page=2'];
-ob_start();
-$productController->show((string) $productIds[2]);
-$productDetail = (string) ob_get_clean();
-if (!str_contains($productDetail, 'href="/accueil?q=Toyota&amp;page=2"')) {
-    throw new RuntimeException('Le retour depuis une fiche ne conserve pas les paramètres de recherche.');
-}
-
->>>>>>> 7daf91e5ff740213ac3a5d9e2661933699b5a585
 $_SESSION = [];
 $_GET = [];
 ob_start();
@@ -219,7 +164,6 @@ if (
     throw new RuntimeException('Le rôle visiteur ne voit pas le catalogue public en lecture seule.');
 }
 
-<<<<<<< HEAD
 $insertFleet = $pdo->prepare(
     'INSERT INTO product
         (category_id, brand, model, year, seats, transmission, fuel, doors, luggage,
@@ -248,17 +192,6 @@ $_GET = [
     'max_budget' => '100',
     'sort' => 'price_asc',
 ];
-=======
-for ($index = 4; $index <= 13; $index++) {
-    $insertProduct->execute([
-        ':id' => $index,
-        ':brand' => 'Marque ' . $index,
-        ':model' => 'Modèle ' . $index,
-        ':status' => 'disponible',
-        ':plate_number' => 'CAT-' . $index,
-    ]);
-}
->>>>>>> 7daf91e5ff740213ac3a5d9e2661933699b5a585
 $_SESSION = [
     'current_user' => [
         'id' => 7,
@@ -266,7 +199,6 @@ $_SESSION = [
         'role' => 'gestionnaire',
     ],
 ];
-<<<<<<< HEAD
 ob_start();
 $controller->home();
 $firstSearchPage = (string) ob_get_clean();
@@ -301,7 +233,8 @@ $_GET = [
     'page' => '2',
 ];
 ob_start();
-(new ProductController(new RecordService(new RecordRepository($pdo))))->show((string) $productIds[2]);
+(new ProductController(new RecordService(new RecordRepository($pdo), new AvailabilityService($pdo))))
+    ->show((string) $productIds[2]);
 $productDetail = (string) ob_get_clean();
 if (!str_contains($productDetail, 'href="/accueil?q=fleet&amp;pickup_location=Paris')) {
     throw new RuntimeException('Le retour depuis une fiche véhicule ne conserve pas la recherche.');
@@ -322,18 +255,6 @@ if (
     || !str_contains($unavailableSearch, 'Réinitialiser la recherche')
 ) {
     throw new RuntimeException('La disponibilité sur la période ou le message sans résultat est incorrect.');
-=======
-$_GET = ['page' => '2'];
-ob_start();
-$controller->home();
-$secondPage = (string) ob_get_clean();
-if (
-    substr_count($secondPage, '<article class="card') !== 1
-    || !str_contains($secondPage, '13 voiture(s) trouvée(s)')
-    || !str_contains($secondPage, 'page=2')
-) {
-    throw new RuntimeException('La pagination serveur ne conserve pas le décompte ou la page courante.');
->>>>>>> 7daf91e5ff740213ac3a5d9e2661933699b5a585
 }
 
 echo "Tests du catalogue et de l’accueil réussis.\n";

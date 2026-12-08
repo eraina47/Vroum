@@ -7,10 +7,10 @@ use Vroum\Support\Permissions;
 require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
 
 $expected = [
-    'visiteur' => ['products.view' => true, 'customers.view' => false, 'orders.create' => false, 'manage_accounts' => false],
-    'utilisateur' => ['customers.view' => true, 'orders.create' => true, 'manage_accounts' => false],
-    'gestionnaire' => ['customers.delete' => true, 'orders.modify' => true, 'manage_accounts' => false],
-    'administrateur' => ['customers.delete' => true, 'orders.modify' => true, 'manage_accounts' => true],
+    'visiteur' => ['products.view' => true, 'products.manage' => false, 'customers.view' => false, 'orders.create' => false, 'manage_accounts' => false],
+    'utilisateur' => ['products.view' => true, 'products.manage' => false, 'products.create' => false, 'customers.view' => true, 'orders.create' => true, 'manage_accounts' => false],
+    'gestionnaire' => ['products.manage' => true, 'products.create' => true, 'customers.delete' => true, 'orders.modify' => true, 'manage_accounts' => false],
+    'administrateur' => ['products.manage' => true, 'products.create' => true, 'customers.delete' => true, 'orders.modify' => true, 'manage_accounts' => true],
 ];
 foreach ($expected as $role => $permissions) {
     foreach ($permissions as $permission => $allowed) {

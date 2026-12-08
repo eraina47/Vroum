@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Vroum\Controllers;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use Vroum\Services\RecordService;
+use Vroum\Support\Csrf;
+use Vroum\Support\FlashMessage;
 use Vroum\Support\HttpErrorResponder;
+use Vroum\Support\Permissions;
 use Vroum\Support\View;
 
 final class ProductController
@@ -51,21 +56,23 @@ final class ProductController
             return;
         }
 
-        $catalogSource = $_GET['_catalog'] ?? null;
-        $backUrl = '/produits';
-        if (in_array($catalogSource, ['home', 'public'], true)) {
-            $backUrl = $catalogSource === 'home' ? '/accueil' : '/catalogue';
-            $returnParams = [];
-            foreach ([
-                'q', 'pickup_location', 'pickup_date', 'return_date', 'category',
-                'transmission', 'fuel', 'seats', 'max_budget', 'available_only', 'sort', 'page',
-            ] as $key) {
-                if (isset($_GET[$key]) && is_scalar($_GET[$key])) {
-                    $returnParams[$key] = (string) $_GET[$key];
+        $backUrl = $this->catalogReturnUrl($_GET['return'] ?? null);
+        if ($backUrl === '/produits') {
+            $catalogSource = $_GET['_catalog'] ?? null;
+            if (in_array($catalogSource, ['home', 'public'], true)) {
+                $backUrl = $catalogSource === 'home' ? '/accueil' : '/catalogue';
+                $returnParams = [];
+                foreach ([
+                    'q', 'pickup_location', 'pickup_date', 'return_date', 'category',
+                    'transmission', 'fuel', 'seats', 'max_budget', 'available_only', 'sort', 'page',
+                ] as $key) {
+                    if (isset($_GET[$key]) && is_scalar($_GET[$key])) {
+                        $returnParams[$key] = (string) $_GET[$key];
+                    }
                 }
-            }
-            if ($returnParams !== []) {
-                $backUrl .= '?' . http_build_query($returnParams);
+                if ($returnParams !== []) {
+                    $backUrl .= '?' . http_build_query($returnParams);
+                }
             }
         }
 
@@ -73,12 +80,109 @@ final class ProductController
             'title' => 'Détail du véhicule',
             'entity' => 'products',
             'record' => $record,
-<<<<<<< HEAD
             'backUrl' => $backUrl,
-=======
-            'returnUrl' => $this->catalogReturnUrl($_GET['return'] ?? null),
->>>>>>> 7daf91e5ff740213ac3a5d9e2661933699b5a585
         ]);
+    }
+
+    public function vehicleDetail(string $id): void
+    {
+        $productId = filter_var($id, FILTER_VALIDATE_INT);
+        if ($productId === false || $productId < 1) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+
+        $vehicle = $this->records->vehicleDetail((int) $productId);
+        if ($vehicle === null) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+
+        $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+        $todayString = $today->format('Y-m-d');
+        $periods = $this->records->vehicleReservations((int) $productId, $todayString);
+        $isAvailable = $vehicle['status'] === 'disponible';
+        $unavailableReason = match ($vehicle['status']) {
+            'maintenance' => 'Ce véhicule est en maintenance.',
+            'hors_service' => 'Ce véhicule est hors service.',
+            default => null,
+        };
+        $bookingPeriods = [];
+        foreach ($periods as $period) {
+            $bookingPeriods[] = [
+                'pickup_date' => $this->formatDate($period['pickup_date']),
+                'return_date' => $this->formatDate($period['return_date']),
+            ];
+            if ($period['pickup_date'] <= $todayString && $period['return_date'] > $todayString) {
+                $isAvailable = false;
+                $unavailableReason = 'Ce véhicule est déjà réservé pour la période en cours.';
+            }
+        }
+
+        $currentUser = $_SESSION['current_user'] ?? null;
+        $role = is_array($currentUser) ? ($currentUser['role'] ?? null) : null;
+        $isAuthenticated = is_array($currentUser);
+        $homeUrl = $isAuthenticated && $role !== 'visiteur' ? '/accueil' : '/catalogue';
+
+        View::render('records/vehicle_detail', [
+            'title' => $vehicle['brand'] . ' ' . $vehicle['model'],
+            'vehicle' => $vehicle,
+            'bookingPeriods' => $bookingPeriods,
+            'similarVehicles' => $this->records->similarVehicles(
+                (int) $vehicle['category_id'],
+                (int) $vehicle['id']
+            ),
+            'rentalOptions' => $this->records->rentalOptions(),
+            'isAvailable' => $isAvailable,
+            'unavailableReason' => $unavailableReason,
+            'canReserve' => Permissions::allows($role, 'orders.create'),
+            'isAuthenticated' => $isAuthenticated,
+            'canManageAvailability' => Permissions::canAccessAllRecords($role),
+            'homeUrl' => $homeUrl,
+            'categoryUrl' => $homeUrl . '?category=' . (int) $vehicle['category_id'],
+            'reservationUrl' => '/commandes/nouveau?product_id=' . (int) $vehicle['id'],
+        ]);
+    }
+
+    public function setAvailability(string $id): void
+    {
+        $user = $_SESSION['current_user'] ?? null;
+        $role = is_array($user) ? ($user['role'] ?? null) : null;
+        if (!Permissions::canAccessAllRecords($role)) {
+            HttpErrorResponder::forbidden();
+            return;
+        }
+        if (!Csrf::isValid($_POST['_csrf'] ?? null)) {
+            \Flight::response()->status(400);
+            View::render('errors/400', ['title' => 'Requête expirée']);
+            return;
+        }
+
+        $productId = filter_var($id, FILTER_VALIDATE_INT);
+        if ($productId === false || $productId < 1 || $this->records->vehicleDetail((int) $productId) === null) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+
+        $decision = $_POST['availability'] ?? null;
+        if (!in_array($decision, ['available', 'unavailable'], true)) {
+            FlashMessage::set('error', 'Action invalide.');
+        } else {
+            $error = $this->records->setVehicleAvailability((int) $productId, $decision === 'available');
+            if ($error !== null) {
+                FlashMessage::set('error', $error);
+            } else {
+                FlashMessage::set(
+                    'success',
+                    $decision === 'available'
+                        ? 'Le véhicule est maintenant disponible.'
+                        : 'Le véhicule est maintenant indisponible.'
+                );
+            }
+        }
+
+        header('Location: /voitures/' . (int) $productId, true, 303);
+        exit;
     }
 
     private function catalogReturnUrl(mixed $candidate): string
@@ -96,6 +200,30 @@ final class ProductController
             return '/produits';
         }
 
-        return $candidate;
+        $query = [];
+        parse_str($parts['query'] ?? '', $query);
+        $allowed = [
+            'q', 'pickup_location', 'pickup_date', 'return_date', 'category',
+            'transmission', 'fuel', 'seats', 'budget_max', 'max_budget',
+            'available_only', 'sort', 'page',
+        ];
+        $safeQuery = [];
+        foreach ($allowed as $key) {
+            if (isset($query[$key]) && is_scalar($query[$key])) {
+                $safeQuery[$key] = (string) $query[$key];
+            }
+        }
+
+        return '/accueil' . ($safeQuery === [] ? '' : '?' . http_build_query($safeQuery));
+    }
+
+    private function formatDate(string $value): string
+    {
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, new DateTimeZone('UTC'));
+        if ($date === false || $date->format('Y-m-d') !== $value) {
+            throw new \RuntimeException('Une période de réservation enregistrée est invalide.');
+        }
+
+        return $date->format('d/m/Y');
     }
 }

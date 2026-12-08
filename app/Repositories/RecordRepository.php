@@ -6,6 +6,7 @@ namespace Vroum\Repositories;
 
 use PDO;
 use RuntimeException;
+use Vroum\Support\FieldValidationException;
 
 final class RecordRepository
 {
@@ -342,6 +343,98 @@ final class RecordRepository
         return $record;
     }
 
+    public function vehicleDetail(int $id): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT p.id, p.category_id, cat.name AS category_name, p.brand, p.model,
+                    p.year, p.seats, p.transmission, p.fuel, p.doors, p.luggage,
+                    p.air_conditioning, p.price_per_day, p.deposit_amount, p.image_path,
+                    p.status, p.description
+             FROM product p
+             JOIN category cat ON cat.id = p.category_id
+             WHERE p.id = :id AND p.supprime_le IS NULL
+             LIMIT 1'
+        );
+        $statement->execute([':id' => $id]);
+        $vehicle = $statement->fetch();
+
+        return $vehicle === false ? null : $vehicle;
+    }
+
+    public function vehicleReservations(int $id, string $today): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT o.pickup_date, o.return_date
+             FROM order_line ol
+             JOIN "order" o ON o.id = ol.order_id
+             WHERE ol.product_id = :product_id
+               AND o.supprime_le IS NULL
+               AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
+               AND o.return_date > :today
+             ORDER BY o.pickup_date, o.return_date'
+        );
+        $statement->execute([':product_id' => $id, ':today' => $today]);
+
+        return $statement->fetchAll();
+    }
+
+    public function similarVehicles(int $categoryId, int $exceptId, int $limit = 3): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT id, brand, model, image_path, price_per_day
+             FROM product
+             WHERE category_id = :category_id
+               AND id <> :except_id
+               AND supprime_le IS NULL
+             ORDER BY brand COLLATE NOCASE, model COLLATE NOCASE, id DESC
+             LIMIT :limit'
+        );
+        $statement->bindValue(':category_id', $categoryId, PDO::PARAM_INT);
+        $statement->bindValue(':except_id', $exceptId, PDO::PARAM_INT);
+        $statement->bindValue(':limit', max(1, min(6, $limit)), PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->fetchAll();
+    }
+
+    public function rentalOptions(): array
+    {
+        return $this->pdo->query(
+            'SELECT id, name, price_cents, billing_mode
+             FROM rental_option
+             WHERE name <> \'Siège bébé\'
+             ORDER BY name'
+        )->fetchAll();
+    }
+
+    public function rentalOptionExists(int $id): bool
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT 1
+             FROM rental_option
+             WHERE id = :id AND name <> \'Siège bébé\'
+             LIMIT 1'
+        );
+        $statement->execute([':id' => $id]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    public function customerForUser(int $userId): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT id, name, email
+             FROM customer
+             WHERE user_id = :user_id AND supprime_le IS NULL
+             ORDER BY id
+             LIMIT 1'
+        );
+        $statement->execute([':user_id' => $userId]);
+        $customer = $statement->fetch();
+
+        return $customer === false ? null : $customer;
+    }
+
     public function categories(): array
     {
         return $this->pdo->query('SELECT id, name FROM category ORDER BY name')->fetchAll();
@@ -371,12 +464,84 @@ final class RecordRepository
 
     public function activeProducts(): array
     {
-        return $this->pdo->query(
-            'SELECT id, brand, model, price_per_day
-             FROM product
-             WHERE status = \'disponible\' AND supprime_le IS NULL
-             ORDER BY brand, model'
-        )->fetchAll();
+        $statement = $this->pdo->prepare(
+            'SELECT p.id, p.brand, p.model, p.seats, p.price_per_day, p.deposit_amount
+             FROM product p
+             WHERE p.status = \'disponible\' AND p.supprime_le IS NULL
+               AND NOT EXISTS (
+                   SELECT 1
+                   FROM order_line ol
+                   JOIN "order" o ON o.id = ol.order_id
+                   WHERE ol.product_id = p.id
+                     AND o.supprime_le IS NULL
+                     AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
+                     AND o.pickup_date <= :today_start
+                     AND o.return_date > :today_end
+               )
+             ORDER BY p.brand, p.model'
+        );
+        $today = gmdate('Y-m-d');
+        $statement->execute([':today_start' => $today, ':today_end' => $today]);
+
+        return $statement->fetchAll();
+    }
+
+    public function setProductStatus(int $id, string $status): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE product SET status = :status WHERE id = :id AND supprime_le IS NULL'
+        );
+        $statement->execute([':status' => $status, ':id' => $id]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function activeOrdersForProductOnDate(int $productId, string $today): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT o.id, o.status,
+                    (SELECT COUNT(*) FROM order_line l WHERE l.order_id = o.id) AS line_count
+             FROM order_line ol
+             JOIN "order" o ON o.id = ol.order_id
+             WHERE ol.product_id = :product_id
+               AND o.supprime_le IS NULL
+               AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
+               AND o.pickup_date <= :today_start
+               AND o.return_date > :today_end'
+        );
+        $statement->execute([
+            ':product_id' => $productId,
+            ':today_start' => $today,
+            ':today_end' => $today,
+        ]);
+
+        return $statement->fetchAll();
+    }
+
+    public function setOrderStatusById(int $id, string $status): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "order"
+             SET status = :status, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+             WHERE id = :id AND supprime_le IS NULL'
+        );
+        $statement->execute([':status' => $status, ':id' => $id]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function transaction(callable $callback): mixed
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $result = $callback();
+            $this->pdo->commit();
+
+            return $result;
+        } catch (\Throwable $exception) {
+            $this->pdo->rollBack();
+            throw $exception;
+        }
     }
 
     public function createCustomer(array $record, int $ownerId): int
@@ -430,10 +595,13 @@ final class RecordRepository
         return (int) $this->pdo->lastInsertId();
     }
 
-    public function createOrder(array $record, ?int $ownerId): int
+    public function createOrder(array $record, ?int $ownerId, callable $assertAvailable): int
     {
-        $this->pdo->beginTransaction();
+        $transactionStarted = false;
         try {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+            $transactionStarted = true;
+
             $customerQuery = $this->pdo->prepare(
                 'SELECT id FROM customer
                  WHERE id = :id AND supprime_le IS NULL'
@@ -447,6 +615,33 @@ final class RecordRepository
             $customerQuery->execute($customerParameters);
             if ($customerQuery->fetchColumn() === false) {
                 throw new RuntimeException('Le client sélectionné est introuvable.');
+            }
+
+            $optionQuery = $this->pdo->prepare(
+                'SELECT 1
+                 FROM rental_option
+                 WHERE id = :id AND name <> \'Siège bébé\'
+                 LIMIT 1'
+            );
+            foreach ($record['lines'] as $line) {
+                foreach ($line['rental_option_ids'] as $optionId) {
+                    $optionQuery->execute([':id' => $optionId]);
+                    if ($optionQuery->fetchColumn() === false) {
+                        throw new FieldValidationException(
+                            'option_ids_' . $line['field_index'],
+                            'Une option sélectionnée n’est plus disponible.'
+                        );
+                    }
+                }
+            }
+
+            foreach ($record['lines'] as $line) {
+                $assertAvailable(
+                    (int) $line['product_id'],
+                    $record['pickup_date'],
+                    $record['return_date'],
+                    (int) $line['field_index']
+                );
             }
 
             $insertOrder = $this->pdo->prepare(
@@ -476,6 +671,10 @@ final class RecordRepository
                     (order_id, product_id, product_name_snapshot, quantity, unit_price_cents)
                  VALUES (:order_id, :product_id, :name, :quantity, :price_cents)'
             );
+            $insertOption = $this->pdo->prepare(
+                'INSERT INTO order_line_rental_option (order_line_id, rental_option_id)
+                 VALUES (:line_id, :option_id)'
+            );
             foreach ($record['lines'] as $line) {
                 $productQuery->execute([':id' => $line['product_id']]);
                 $product = $productQuery->fetch();
@@ -489,13 +688,21 @@ final class RecordRepository
                     ':quantity' => $line['quantity'],
                     ':price_cents' => $product['price_per_day'],
                 ]);
+                $lineId = (int) $this->pdo->lastInsertId();
+                foreach ($line['rental_option_ids'] as $optionId) {
+                    $insertOption->execute([
+                        ':line_id' => $lineId,
+                        ':option_id' => $optionId,
+                    ]);
+                }
             }
-            $this->pdo->commit();
+            $this->pdo->exec('COMMIT');
+            $transactionStarted = false;
 
             return $orderId;
         } catch (\Throwable $exception) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
+            if ($transactionStarted) {
+                $this->pdo->exec('ROLLBACK');
             }
             throw $exception;
         }
@@ -663,10 +870,31 @@ final class RecordRepository
     private function orderLines(int $orderId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT product_id, product_name_snapshot AS name, quantity, unit_price_cents
-             FROM order_line
-             WHERE order_id = :order_id
-             ORDER BY id'
+            'SELECT line.product_id, line.product_name_snapshot AS name,
+                    line.quantity, line.unit_price_cents,
+                    COALESCE((
+                        SELECT GROUP_CONCAT(rental.name, \', \')
+                        FROM order_line_rental_option AS selected
+                        JOIN rental_option AS rental ON rental.id = selected.rental_option_id
+                        WHERE selected.order_line_id = line.id
+                    ), \'\') AS rental_options,
+                    COALESCE((
+                        SELECT SUM(
+                            CASE rental.billing_mode
+                                WHEN \'per_day\' THEN rental.price_cents
+                                    * CAST(julianday(reservation.return_date)
+                                        - julianday(reservation.pickup_date) AS INTEGER)
+                                ELSE rental.price_cents
+                            END
+                        )
+                        FROM order_line_rental_option AS selected
+                        JOIN rental_option AS rental ON rental.id = selected.rental_option_id
+                        WHERE selected.order_line_id = line.id
+                    ), 0) AS options_total_cents
+             FROM order_line AS line
+             JOIN "order" AS reservation ON reservation.id = line.order_id
+             WHERE line.order_id = :order_id
+             ORDER BY line.id'
         );
         $statement->execute([':order_id' => $orderId]);
 

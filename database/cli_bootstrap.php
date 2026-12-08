@@ -71,10 +71,23 @@ function migrate_database(PDO $pdo): void
     $preAddColumn('"user"', 'password_reset_expires_at', 'ALTER TABLE "user" ADD COLUMN password_reset_expires_at TEXT');
     $preAddColumn('"order"', 'total_cents', 'ALTER TABLE "order" ADD COLUMN total_cents INTEGER NOT NULL DEFAULT 0');
     $preAddColumn('"order"', 'supprime_le', 'ALTER TABLE "order" ADD COLUMN supprime_le TEXT');
+    $preAddColumn(
+        'rental_option',
+        'price_cents',
+        'ALTER TABLE rental_option ADD COLUMN price_cents INTEGER NOT NULL DEFAULT 0 CHECK (typeof(price_cents) = \'integer\' AND price_cents >= 0)'
+    );
+    $preAddColumn(
+        'rental_option',
+        'billing_mode',
+        'ALTER TABLE rental_option ADD COLUMN billing_mode TEXT NOT NULL DEFAULT \'per_day\' CHECK (billing_mode IN (\'per_day\', \'fixed\'))'
+    );
     $vehicleRentalMigration = require __DIR__ . DIRECTORY_SEPARATOR
         . 'migrations' . DIRECTORY_SEPARATOR . '20261208_vehicle_rentals.php';
     $vehicleRentalMigration($pdo);
     $pdo->exec($schema);
+    $reservationPricingMigration = require __DIR__ . DIRECTORY_SEPARATOR
+        . 'migrations' . DIRECTORY_SEPARATOR . '20261208_reservation_pricing.php';
+    $reservationPricingMigration($pdo);
 
     $addColumnIfMissing = static function (string $table, string $column, string $sql) use ($pdo): void {
         $tableName = trim($table, '"');

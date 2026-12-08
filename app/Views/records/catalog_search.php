@@ -26,7 +26,7 @@
             <?php foreach ($products as $product): ?>
                 <?php
                 $detailParams = ['_catalog' => 'home', 'q' => $filters['q']];
-                $detailUrl = '/produits/' . (int) $product['id'] . '?' . http_build_query($detailParams);
+                $detailUrl = '/voitures/' . (int) $product['id'] . '?' . http_build_query($detailParams);
                 ?>
                 <a class="list-group-item list-group-item-action d-flex align-items-center gap-3"
                    href="<?= \Vroum\Support\View::escape($detailUrl) ?>">

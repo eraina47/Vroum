@@ -7,6 +7,7 @@ namespace Vroum\Controllers;
 use InvalidArgumentException;
 use Vroum\Services\RecordService;
 use Vroum\Support\Csrf;
+use Vroum\Support\FieldValidationException;
 use Vroum\Support\FlashMessage;
 use Vroum\Support\HttpErrorResponder;
 use Vroum\Support\View;
@@ -16,7 +17,7 @@ final class RecordController
     private const DEFINITIONS = [
         'customers' => ['title' => 'client', 'plural' => 'Clients', 'prefix' => '/clients'],
         'products' => ['title' => 'véhicule', 'plural' => 'Véhicules', 'prefix' => '/produits'],
-        'orders' => ['title' => 'commande', 'plural' => 'Commandes', 'prefix' => '/commandes'],
+        'orders' => ['title' => 'réservation', 'plural' => 'Réservations', 'prefix' => '/commandes'],
     ];
 
     public function __construct(private readonly RecordService $records)
@@ -26,7 +27,17 @@ final class RecordController
     public function createForm(string $entity): void
     {
         $entity = $this->validEntity($entity);
-        $this->renderForm($entity, [], true);
+        $record = [];
+        if ($entity === 'orders') {
+            $rawProductId = $_GET['product_id'] ?? null;
+            $productId = is_string($rawProductId) || is_int($rawProductId)
+                ? filter_var($rawProductId, FILTER_VALIDATE_INT)
+                : false;
+            if ($productId !== false && $productId > 0) {
+                $record = ['product_id' => [(string) $productId]];
+            }
+        }
+        $this->renderForm($entity, $record, true);
     }
 
     public function create(string $entity): void
@@ -41,12 +52,27 @@ final class RecordController
             $id = $this->records->create($entity, $_POST, $this->currentUser());
         } catch (InvalidArgumentException $exception) {
             \Flight::response()->status(422);
-            $this->renderForm($entity, $_POST, true, $exception->getMessage());
+            $fieldErrors = $exception instanceof FieldValidationException
+                ? [$exception->field => $exception->getMessage()]
+                : [];
+            $this->renderForm(
+                $entity,
+                $_POST,
+                true,
+                $fieldErrors === [] ? $exception->getMessage() : null,
+                null,
+                $fieldErrors
+            );
             return;
         }
 
-        FlashMessage::set('success', self::DEFINITIONS[$entity]['title'] . ' créé avec succès.');
-        $this->redirect(self::DEFINITIONS[$entity]['prefix'] . '/' . $id);
+        $createdMessage = $entity === 'orders'
+            ? 'Réservation créée avec succès.'
+            : ucfirst(self::DEFINITIONS[$entity]['title']) . ' créé avec succès.';
+        FlashMessage::set('success', $createdMessage);
+        $this->redirect($entity === 'orders'
+            ? '/commandes/' . $id . '/confirmation'
+            : self::DEFINITIONS[$entity]['prefix'] . '/' . $id);
     }
 
     public function editForm(string $entity, string $id): void
@@ -136,16 +162,20 @@ final class RecordController
         array $record,
         bool $isNew,
         ?string $error = null,
-        ?int $id = null
+        ?int $id = null,
+        array $fieldErrors = []
     ): void {
         View::render('records/form', array_merge(
             [
-                'title' => ($isNew ? 'Créer un ' : 'Modifier un ') . self::DEFINITIONS[$entity]['title'],
+                'title' => $entity === 'orders'
+                    ? ($isNew ? 'Créer une réservation' : 'Modifier une réservation')
+                    : ($isNew ? 'Créer un ' : 'Modifier un ') . self::DEFINITIONS[$entity]['title'],
                 'entity' => $entity,
                 'record' => $record,
                 'isNew' => $isNew,
                 'recordId' => $id,
                 'error' => $error,
+                'fieldErrors' => $fieldErrors,
             ],
             $this->records->formOptions($entity, $this->currentUser())
         ));

@@ -58,18 +58,48 @@ final class UserRepository
 
     public function create(string $displayName, string $email, string $passwordHash): bool
     {
-        $statement = $this->pdo->prepare(
-            'INSERT INTO "user" (display_name, email, password_hash)
-             VALUES (:display_name, :email, :password_hash)
-             ON CONFLICT (email) DO NOTHING'
-        );
-        $statement->execute([
-            ':display_name' => $displayName,
-            ':email' => $email,
-            ':password_hash' => $passwordHash,
-        ]);
+        $transactionStarted = false;
+        try {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+            $transactionStarted = true;
 
-        return $statement->rowCount() === 1;
+            $statement = $this->pdo->prepare(
+                'INSERT INTO "user" (display_name, email, password_hash)
+                 VALUES (:display_name, :email, :password_hash)
+                 ON CONFLICT (email) DO NOTHING'
+            );
+            $statement->execute([
+                ':display_name' => $displayName,
+                ':email' => $email,
+                ':password_hash' => $passwordHash,
+            ]);
+            if ($statement->rowCount() !== 1) {
+                $this->pdo->exec('ROLLBACK');
+                $transactionStarted = false;
+                return false;
+            }
+
+            $userId = (int) $this->pdo->lastInsertId();
+            $customer = $this->pdo->prepare(
+                'INSERT INTO customer (name, email, user_id)
+                 VALUES (:name, :email, :user_id)'
+            );
+            $customer->execute([
+                ':name' => $displayName,
+                ':email' => $email,
+                ':user_id' => $userId,
+            ]);
+
+            $this->pdo->exec('COMMIT');
+            $transactionStarted = false;
+
+            return true;
+        } catch (\Throwable $exception) {
+            if ($transactionStarted) {
+                $this->pdo->exec('ROLLBACK');
+            }
+            throw $exception;
+        }
     }
 
     public function updatePasswordHash(int $id, string $passwordHash, bool $mustChange): bool

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Vroum\Repositories\RecordRepository;
 use Vroum\Repositories\UserRepository;
+use Vroum\Services\AvailabilityService;
 use Vroum\Services\RecordService;
 
 require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
@@ -29,7 +30,7 @@ if ($userA === null || $userB === null) {
     throw new RuntimeException('Les utilisateurs de test ne sont pas disponibles.');
 }
 
-$service = new RecordService(new RecordRepository($pdo));
+$service = new RecordService(new RecordRepository($pdo), new AvailabilityService($pdo));
 $customerId = $service->create('customers', [
     'name' => 'Garage A',
     'email' => 'contact@garage-a.example.test',
@@ -55,33 +56,137 @@ $vehicle = [
 ];
 $productId = $service->create('products', $vehicle, $userA);
 
+$startDate = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+$pickupDate = $startDate->modify('+10 days')->format('Y-m-d');
+$returnDate = $startDate->modify('+13 days')->format('Y-m-d');
+$customerA = $service->customerForUser((int) $userA['id']);
+$customerB = $service->customerForUser((int) $userB['id']);
+$rentalOptions = [];
+foreach ($service->rentalOptions() as $option) {
+    $rentalOptions[$option['name']] = (int) $option['id'];
+}
+if ($customerA === null || $customerB === null || !isset(
+    $rentalOptions['GPS'],
+    $rentalOptions['Conducteur supplémentaire']
+)) {
+    throw new RuntimeException('Les fiches client ou options de location de test sont absentes.');
+}
+
 $orderId = $service->create('orders', [
-    'customer_id' => (string) $customerId,
-    'pickup_date' => '2027-01-01',
-    'return_date' => '2027-01-03',
+    'customer_id' => (string) $customerB['id'],
+    'pickup_date' => $pickupDate,
+    'return_date' => $returnDate,
     'pickup_location' => 'Agence centrale',
     'return_location' => 'Agence centrale',
-    'product_id' => [(string) $productId, (string) $productId, ''],
-    'quantity' => ['1', '2', ''],
+    'product_id' => [(string) $productId],
+    'option_ids' => [[
+        (string) $rentalOptions['GPS'],
+        (string) $rentalOptions['Conducteur supplémentaire'],
+    ]],
 ], $userA);
 $order = $service->find('orders', $orderId, $userA);
+$savedCustomerId = (int) $pdo->query(
+    'SELECT customer_id FROM "order" WHERE id = ' . $orderId
+)->fetchColumn();
 if (
     $order === null
-    || (int) $order['total_cents'] !== 26997
+    || (int) $order['total_cents'] !== 29497
+    || $savedCustomerId !== (int) $customerA['id']
     || count($order['lines']) !== 1
-    || (int) $order['lines'][0]['quantity'] !== 3
+    || (int) $order['lines'][0]['quantity'] !== 1
     || (int) $order['lines'][0]['unit_price_cents'] !== 8999
+    || (int) $order['lines'][0]['options_total_cents'] !== 2500
 ) {
-    throw new RuntimeException('Le total et les lignes de commande ne sont pas calculés correctement.');
+    throw new RuntimeException('Le total de trois jours, les options ou le client de réservation sont incorrects.');
 }
 if ($service->find('orders', $orderId, $userB) !== null) {
     throw new RuntimeException('Un utilisateur peut consulter la commande d’un autre utilisateur.');
 }
-if ($service->list('customers', [], $userB) !== []) {
+$customersForB = $service->list('customers', [], $userB);
+if (count($customersForB) !== 1 || (int) $customersForB[0]['id'] !== (int) $customerB['id']) {
     throw new RuntimeException('Un utilisateur peut consulter les clients d’un autre utilisateur.');
 }
 if ($service->dashboard($userA)['summary']['order_count'] !== 1) {
-    throw new RuntimeException('Le tableau de bord ne compte pas les commandes du propriétaire.');
+    throw new RuntimeException('Le tableau de bord ne compte pas les réservations du propriétaire.');
+}
+
+try {
+    $service->create('orders', [
+        'customer_id' => (string) $customerId,
+        'pickup_date' => (new DateTimeImmutable($pickupDate))->modify('+1 day')->format('Y-m-d'),
+        'return_date' => (new DateTimeImmutable($pickupDate))->modify('+2 days')->format('Y-m-d'),
+        'pickup_location' => 'Agence centrale',
+        'return_location' => 'Agence centrale',
+        'product_id' => [(string) $productId],
+    ], $userA);
+    throw new RuntimeException('Une réservation chevauchant une réservation existante a été acceptée.');
+} catch (InvalidArgumentException $exception) {
+    if ($exception->getMessage() !== "Cette voiture n'est plus disponible sur ces dates") {
+        throw $exception;
+    }
+}
+
+try {
+    $service->create('orders', [
+        'customer_id' => (string) $customerId,
+        'pickup_date' => $pickupDate,
+        'return_date' => $returnDate,
+        'pickup_location' => 'Agence centrale',
+        'return_location' => 'Agence centrale',
+        'product_id' => [(string) $productId, (string) $productId],
+    ], $userA);
+    throw new RuntimeException('Une voiture dupliquée dans une réservation a été acceptée.');
+} catch (InvalidArgumentException $exception) {
+    if (!str_contains($exception->getMessage(), 'qu’une seule fois')) {
+        throw $exception;
+    }
+}
+
+try {
+    $service->create('orders', [
+        'customer_id' => (string) $customerId,
+        'pickup_date' => (new DateTimeImmutable('today', new DateTimeZone('UTC')))
+            ->modify('-1 day')
+            ->format('Y-m-d'),
+        'return_date' => $pickupDate,
+        'pickup_location' => 'Agence centrale',
+        'return_location' => 'Agence centrale',
+        'product_id' => [(string) $productId],
+    ], $userA);
+    throw new RuntimeException('Une réservation avec une date de départ passée a été acceptée.');
+} catch (InvalidArgumentException $exception) {
+    if (!str_contains($exception->getMessage(), 'antérieure à aujourd’hui')) {
+        throw $exception;
+    }
+}
+
+$orderLineId = (int) $pdo->query(
+    'SELECT id FROM order_line WHERE order_id = ' . $orderId
+)->fetchColumn();
+$pdo->prepare('UPDATE "order" SET return_date = :return_date WHERE id = :id')->execute([
+    ':return_date' => (new DateTimeImmutable($returnDate))->modify('+1 day')->format('Y-m-d'),
+    ':id' => $orderId,
+]);
+if ((int) $pdo->query('SELECT total_cents FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 38996) {
+    throw new RuntimeException('Le total n’a pas été recalculé après une modification de durée.');
+}
+$pdo->prepare('UPDATE "order" SET return_date = :return_date WHERE id = :id')->execute([
+    ':return_date' => $returnDate,
+    ':id' => $orderId,
+]);
+$pdo->prepare(
+    'DELETE FROM order_line_rental_option
+     WHERE order_line_id = :line_id AND rental_option_id = :option_id'
+)->execute([':line_id' => $orderLineId, ':option_id' => $rentalOptions['GPS']]);
+if ((int) $pdo->query('SELECT total_cents FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 27997) {
+    throw new RuntimeException('Le total n’a pas été recalculé après le retrait d’une option.');
+}
+$pdo->prepare(
+    'INSERT INTO order_line_rental_option (order_line_id, rental_option_id)
+     VALUES (:line_id, :option_id)'
+)->execute([':line_id' => $orderLineId, ':option_id' => $rentalOptions['GPS']]);
+if ((int) $pdo->query('SELECT total_cents FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 29497) {
+    throw new RuntimeException('Le total n’a pas été recalculé après l’ajout d’une option.');
 }
 
 if ($service->softDelete('customers', $customerId, $userB)) {
@@ -102,7 +207,7 @@ $updated = $service->find('orders', $orderId, $userA);
 if ($updated === null || $updated['status'] !== 'confirmee') {
     throw new RuntimeException('La mise à jour du statut de commande a échoué.');
 }
-if (!$service->update('customers', $customerId, [
+if (!$service->update('customers', (int) $customerA['id'], [
     'name' => 'Garage A modifié',
     'email' => 'contact@garage-a.example.test',
     'phone' => '',
@@ -110,7 +215,7 @@ if (!$service->update('customers', $customerId, [
 ], $userA)) {
     throw new RuntimeException('La modification du client par son propriétaire a échoué.');
 }
-if (!$service->softDelete('customers', $customerId, $userA)) {
+if (!$service->softDelete('customers', (int) $customerA['id'], $userA)) {
     throw new RuntimeException('La suppression logique du client par son propriétaire a échoué.');
 }
 if (
@@ -119,10 +224,10 @@ if (
 ) {
     throw new RuntimeException('Une commande dont le client est dans la corbeille reste visible.');
 }
-if ($service->restore('customers', $customerId, $userB)) {
+if ($service->restore('customers', (int) $customerA['id'], $userB)) {
     throw new RuntimeException('Un utilisateur peut restaurer le client d’un autre utilisateur.');
 }
-if (!$service->restore('customers', $customerId, $userA)) {
+if (!$service->restore('customers', (int) $customerA['id'], $userA)) {
     throw new RuntimeException('La restauration du client par son propriétaire a échoué.');
 }
 
@@ -138,16 +243,15 @@ try {
 try {
     $invalidRental = [
         'customer_id' => (string) $customerId,
-        'pickup_date' => '2027-01-03',
-        'return_date' => '2027-01-03',
+        'pickup_date' => $pickupDate,
+        'return_date' => $pickupDate,
         'pickup_location' => 'Agence centrale',
         'return_location' => 'Agence centrale',
         'product_id' => [(string) $productId],
-        'quantity' => ['1'],
     ];
     $service->create('orders', $invalidRental, $userA);
     throw new RuntimeException('Une réservation avec des dates identiques a été acceptée.');
 } catch (InvalidArgumentException) {
 }
 
-echo "Tests des clients, produits et commandes réussis.\n";
+echo "Tests des clients, produits et réservations réussis.\n";

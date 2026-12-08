@@ -143,14 +143,17 @@ CREATE TABLE IF NOT EXISTS order_line (
 CREATE TABLE IF NOT EXISTS rental_option (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE
-        CHECK (name IN ('Siège bébé', 'GPS', 'Conducteur supplémentaire', 'Chauffeur'))
+        CHECK (name IN ('GPS', 'Conducteur supplémentaire', 'Chauffeur')),
+    price_cents INTEGER NOT NULL
+        CHECK (typeof(price_cents) = 'integer' AND price_cents >= 0),
+    billing_mode TEXT NOT NULL
+        CHECK (billing_mode IN ('per_day', 'fixed'))
 );
 
-INSERT OR IGNORE INTO rental_option (name) VALUES
-    ('Siège bébé'),
-    ('GPS'),
-    ('Conducteur supplémentaire'),
-    ('Chauffeur');
+INSERT OR IGNORE INTO rental_option (name, price_cents, billing_mode) VALUES
+    ('GPS', 500, 'per_day'),
+    ('Conducteur supplémentaire', 1000, 'fixed'),
+    ('Chauffeur', 5000, 'per_day');
 
 CREATE TABLE IF NOT EXISTS order_line_rental_option (
     order_line_id INTEGER NOT NULL REFERENCES order_line (id) ON DELETE CASCADE,
@@ -206,38 +209,136 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log (created_at DESC);
 CREATE TRIGGER IF NOT EXISTS order_line_total_insert
 AFTER INSERT ON order_line
 BEGIN
-    UPDATE "order" SET total_cents = (
-        SELECT COALESCE(SUM(quantity * unit_price_cents), 0)
-        FROM order_line WHERE order_id = NEW.order_id
-    ) WHERE id = NEW.order_id;
+    UPDATE "order"
+    SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = NEW.order_id)
+    WHERE id = NEW.order_id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS order_line_total_update
 AFTER UPDATE ON order_line
 BEGIN
-    UPDATE "order" SET total_cents = (
-        SELECT COALESCE(SUM(quantity * unit_price_cents), 0)
-        FROM order_line WHERE order_id = NEW.order_id
-    ) WHERE id = NEW.order_id;
-    UPDATE "order" SET total_cents = (
-        SELECT COALESCE(SUM(quantity * unit_price_cents), 0)
-        FROM order_line WHERE order_id = OLD.order_id
-    ) WHERE id = OLD.order_id AND OLD.order_id <> NEW.order_id;
+    UPDATE "order"
+    SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = NEW.order_id)
+    WHERE id = NEW.order_id;
+    UPDATE "order"
+    SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = OLD.order_id)
+    WHERE id = OLD.order_id AND OLD.order_id <> NEW.order_id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS order_line_total_delete
 AFTER DELETE ON order_line
 BEGIN
-    UPDATE "order" SET total_cents = (
-        SELECT COALESCE(SUM(quantity * unit_price_cents), 0)
-        FROM order_line WHERE order_id = OLD.order_id
-    ) WHERE id = OLD.order_id;
+    UPDATE "order"
+    SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = OLD.order_id)
+    WHERE id = OLD.order_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS order_line_option_total_insert
+AFTER INSERT ON order_line_rental_option
+BEGIN
+    UPDATE "order"
+    SET total_cents = (
+        SELECT totals.total_cents
+        FROM order_totals AS totals
+        JOIN order_line AS line ON line.order_id = totals.order_id
+        WHERE line.id = NEW.order_line_id
+    )
+    WHERE id = (
+        SELECT order_id FROM order_line WHERE id = NEW.order_line_id
+    );
+END;
+
+CREATE TRIGGER IF NOT EXISTS order_line_option_total_update
+AFTER UPDATE ON order_line_rental_option
+BEGIN
+    UPDATE "order"
+    SET total_cents = (
+        SELECT total_cents
+        FROM order_totals
+        WHERE order_id = (
+            SELECT order_id FROM order_line WHERE id = OLD.order_line_id
+        )
+    )
+    WHERE id = (
+        SELECT order_id FROM order_line WHERE id = OLD.order_line_id
+    );
+    UPDATE "order"
+    SET total_cents = (
+        SELECT totals.total_cents
+        FROM order_totals AS totals
+        JOIN order_line AS line ON line.order_id = totals.order_id
+        WHERE line.id = NEW.order_line_id
+    )
+    WHERE id = (
+        SELECT order_id FROM order_line WHERE id = NEW.order_line_id
+    );
+END;
+
+CREATE TRIGGER IF NOT EXISTS order_line_option_total_delete
+AFTER DELETE ON order_line_rental_option
+BEGIN
+    UPDATE "order"
+    SET total_cents = (
+        SELECT totals.total_cents
+        FROM order_totals AS totals
+        JOIN order_line AS line ON line.order_id = totals.order_id
+        WHERE line.id = OLD.order_line_id
+    )
+    WHERE id = (
+        SELECT order_id FROM order_line WHERE id = OLD.order_line_id
+    );
+END;
+
+CREATE TRIGGER IF NOT EXISTS order_dates_total_update
+AFTER UPDATE OF pickup_date, return_date ON "order"
+BEGIN
+    UPDATE "order"
+    SET total_cents = (
+        SELECT total_cents FROM order_totals WHERE order_id = NEW.id
+    )
+    WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS rental_option_total_update
+AFTER UPDATE OF price_cents, billing_mode ON rental_option
+BEGIN
+    UPDATE "order"
+    SET total_cents = (
+        SELECT totals.total_cents FROM order_totals AS totals WHERE totals.order_id = "order".id
+    )
+    WHERE id IN (
+        SELECT line.order_id
+        FROM order_line_rental_option AS selected
+        JOIN order_line AS line ON line.id = selected.order_line_id
+        WHERE selected.rental_option_id = NEW.id
+    );
 END;
 
 CREATE VIEW IF NOT EXISTS order_totals AS
 SELECT
     o.id AS order_id,
-    COALESCE(SUM(ol.quantity * ol.unit_price_cents), 0) AS total_cents
+    COALESCE(SUM(
+        COALESCE(
+            ol.quantity * ol.unit_price_cents
+                * CAST(julianday(o.return_date) - julianday(o.pickup_date) AS INTEGER),
+            0
+        )
+        + COALESCE(
+            ol.quantity * (
+                SELECT COALESCE(SUM(
+                    CASE rental.billing_mode
+                        WHEN 'per_day' THEN rental.price_cents
+                            * CAST(julianday(o.return_date) - julianday(o.pickup_date) AS INTEGER)
+                        ELSE rental.price_cents
+                    END
+                ), 0)
+                FROM order_line_rental_option AS selected
+                JOIN rental_option AS rental ON rental.id = selected.rental_option_id
+                WHERE selected.order_line_id = ol.id
+            ),
+            0
+        )
+    ), 0) AS total_cents
 FROM "order" AS o
 LEFT JOIN order_line AS ol ON ol.order_id = o.id
 GROUP BY o.id;

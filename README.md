@@ -1,6 +1,6 @@
 # Vroum
 
-Vroum propose la connexion, la création de compte, la réinitialisation de mot de passe et un catalogue de véhicules en lecture seule. Depuis `/accueil`, le bouton « Rechercher une voiture » ouvre le formulaire dédié `/accueil/recherche`. La recherche permet de filtrer par marque/modèle, catégorie, boîte, carburant, nombre de places, budget et disponibilité, avec tri et pagination de 12 voitures par page. Les dates calculent la disponibilité sur la période et un prix total estimé. Les critères sont conservés dans l'URL et au retour d'une fiche véhicule. Le lieu de retrait demandé est conservé, mais les voitures ne sont pas encore reliées à des agences dans le schéma. Les demandes de réinitialisation sont approuvées par un administrateur.
+Vroum propose la connexion, la création de compte, la réinitialisation de mot de passe et un catalogue de véhicules en lecture seule. Depuis `/accueil`, une barre permet de rechercher directement par nom de voiture; cliquer sur un résultat ouvre `/voitures/{id}`. La fiche présente les caractéristiques, le prix par jour, la caution, les options, les périodes réservées et les voitures similaires; la réservation est proposée selon les droits et la disponibilité. La création vérifie les disponibilités dans une transaction, associe chaque réservation au client du compte connecté et affiche une référence de confirmation. Le total inclut les jours loués et les options (GPS : 5 €/jour, conducteur supplémentaire : 10 € forfaitaires, chauffeur : 50 €/jour). L'inscription crée la fiche client liée au nouveau compte. Le catalogue permet aussi de filtrer par marque/modèle, catégorie, boîte, carburant, nombre de places, budget et disponibilité, avec tri et pagination de 12 voitures par page. Les dates calculent la disponibilité sur la période et un prix total estimé. Les critères sont conservés dans l'URL et au retour d'une fiche véhicule. Le lieu de retrait demandé est conservé, mais les voitures ne sont pas encore reliées à des agences dans le schéma. Les demandes de réinitialisation sont approuvées par un administrateur.
 
 ## Prérequis
 
@@ -49,7 +49,7 @@ La base est créée dans `database/vroum.sqlite` à partir de `database/schema.s
 
 ## Modèle de location
 
-La table `product` représente un véhicule. Les montants `price_per_day`, `deposit_amount` et `unit_price_cents` sont stockés en centimes. Les options de location sont associées aux lignes de réservation par une relation plusieurs-à-plusieurs.
+La table `product` représente un véhicule. Les montants `price_per_day`, `deposit_amount` et `unit_price_cents` sont stockés en centimes. Le `unit_price_cents` est le tarif journalier copié lors de la réservation. Les options sont associées aux lignes par une relation plusieurs-à-plusieurs; le total est recalculé selon la durée et le mode de facturation des options.
 
 ```mermaid
 erDiagram
@@ -111,6 +111,8 @@ erDiagram
     RENTAL_OPTION {
         int id PK
         string name UK
+        int price_cents
+        string billing_mode
     }
     ORDER_LINE_RENTAL_OPTION {
         int order_line_id PK, FK
@@ -119,3 +121,5 @@ erDiagram
 ```
 
 La migration `database/migrations/20261208_vehicle_rentals.php` est appliquée par `composer db:migrate` et au lancement du projet. Elle conserve les anciens enregistrements : leur marque devient « À compléter », leur ancien nom devient le modèle, leur référence devient la plaque (à remplacer si ce n’est pas une vraie immatriculation), leur prix est repris comme prix journalier, et les catégories non reconnues sont classées en « Citadine » à revoir. Les anciennes commandes conservent leur statut converti; leurs dates sont reprises depuis `ordered_at` (retour le lendemain) et leurs lieux sont initialisés à « À définir ».
+
+La migration `database/migrations/20261208_reservation_pricing.php` ajoute les tarifs et modes de facturation des options, puis met à jour les déclencheurs de total pour les lignes, options et dates. Pour les nouveaux comptes, une fiche client est créée dans la même transaction que le compte.

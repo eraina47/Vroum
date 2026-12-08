@@ -33,8 +33,13 @@ $canViewPublicCatalog = !$isAuthenticated || $currentRole === 'visiteur';
                 <?php if ($canViewPublicCatalog): ?>
                     <a class="nav-link" href="/catalogue">Catalogue</a>
                 <?php endif; ?>
-                <?php if (\Vroum\Support\Permissions::allows($currentRole, 'products.view')): ?>
+                <?php if (\Vroum\Support\Permissions::allows($currentRole, 'products.manage')): ?>
                     <a class="nav-link" href="/produits">Véhicules</a>
+                <?php endif; ?>
+                <?php if (\Vroum\Support\Permissions::allows($currentRole, 'orders.view')): ?>
+                    <a class="nav-link" href="/commandes">
+                        <?= \Vroum\Support\Permissions::canAccessAllRecords($currentRole) ? 'Réservations' : 'Mes réservations' ?>
+                    </a>
                 <?php endif; ?>
                 <?php if (\Vroum\Support\Permissions::allows($currentRole, 'manage_accounts')): ?>
                     <a class="nav-link" href="/admin/password-reset-requests">Demandes de réinitialisation</a>
