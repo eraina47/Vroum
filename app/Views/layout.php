@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= \Vroum\Support\View::escape($title ?? 'Vroum') ?> · Vroum</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { min-height: 100vh; background: #f5f7fa; }
+        main { max-width: 1100px; }
+        .navbar-brand { letter-spacing: .04em; font-weight: 700; }
+        .card { border: 0; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+    <div class="container">
+        <a class="navbar-brand" href="/login">Vroum</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                aria-controls="mainNav" aria-expanded="false" aria-label="Ouvrir la navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainNav">
+            <div class="navbar-nav me-auto">
+                <a class="nav-link" href="/visiter">Visiter</a>
+                <?php if (is_array($currentUser ?? null)): ?>
+                    <?php if (\Vroum\Support\Permissions::allows($currentUser['role'] ?? null, 'manage_accounts')): ?>
+                        <a class="nav-link" href="/admin/password-reset-requests">Demandes de réinitialisation</a>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </div>
+            <div class="navbar-nav">
+                <?php if (is_array($currentUser ?? null)): ?>
+                    <span class="navbar-text me-lg-3">
+                        <?= \Vroum\Support\View::escape($currentUser['display_name'] ?? 'Connecté') ?>
+                    </span>
+                    <form class="d-flex" method="post" action="/logout">
+                        <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
+                        <button class="btn btn-outline-light btn-sm" type="submit">Se déconnecter</button>
+                    </form>
+                <?php else: ?>
+                    <a class="nav-link" href="/login">Connexion</a>
+                    <a class="nav-link" href="/register">Créer un compte</a>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</nav>
+<main class="container py-4">
+    <?php if (is_array($flash ?? null)): ?>
+        <div class="alert alert-<?= $flash['type'] === 'error' ? 'danger' : \Vroum\Support\View::escape($flash['type']) ?>"
+             role="status">
+            <?= \Vroum\Support\View::escape($flash['message']) ?>
+        </div>
+    <?php endif; ?>
+    <?= $content ?>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

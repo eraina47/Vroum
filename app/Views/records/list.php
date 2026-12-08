@@ -1,0 +1,134 @@
+<?php
+$definitions = [
+    'customers' => ['singular' => 'client', 'prefix' => '/clients', 'canView' => 'customers.view', 'canCreate' => 'customers.create', 'canModify' => 'customers.modify', 'canDelete' => 'customers.delete'],
+    'products' => ['singular' => 'produit', 'prefix' => '/produits', 'canView' => 'products.view', 'canCreate' => 'products.create', 'canModify' => 'products.modify', 'canDelete' => 'products.delete'],
+    'orders' => ['singular' => 'commande', 'prefix' => '/commandes', 'canView' => 'orders.view', 'canCreate' => 'orders.create', 'canModify' => 'orders.modify', 'canDelete' => 'orders.delete'],
+];
+$definition = $definitions[$entity];
+$role = is_array($currentUser ?? null) ? ($currentUser['role'] ?? null) : null;
+$canCreate = \Vroum\Support\Permissions::allows($role, $definition['canCreate']);
+$canModify = \Vroum\Support\Permissions::allows($role, $definition['canModify']);
+$canDelete = \Vroum\Support\Permissions::allows($role, $definition['canDelete']);
+$statuses = ['pending' => 'En attente', 'confirmed' => 'Confirmée', 'processing' => 'En préparation', 'shipped' => 'Expédiée', 'delivered' => 'Livrée', 'cancelled' => 'Annulée'];
+?>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title) ?></h1>
+    <?php if ($canCreate): ?>
+        <a class="btn btn-primary" href="<?= $definition['prefix'] ?>/new">Créer un <?= $definition['singular'] ?></a>
+    <?php endif; ?>
+</div>
+<form class="card shadow-sm mb-3" method="get" action="<?= $definition['prefix'] ?>">
+    <div class="card-body row g-2 align-items-end">
+        <div class="col-md">
+            <label class="form-label" for="q">Recherche</label>
+            <input class="form-control" id="q" name="q" value="<?= \Vroum\Support\View::escape($_GET['q'] ?? '') ?>"
+                   placeholder="Nom, référence, e-mail…">
+        </div>
+        <?php if ($entity === 'orders'): ?>
+            <div class="col-md-3">
+                <label class="form-label" for="status">Statut</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="">Tous les statuts</option>
+                    <?php foreach ($statuses as $key => $label): ?>
+                        <option value="<?= $key ?>" <?= ($_GET['status'] ?? '') === $key ? 'selected' : '' ?>>
+                            <?= $label ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+        <?php elseif ($entity === 'products' && !empty($categories)): ?>
+            <div class="col-md-3">
+                <label class="form-label" for="category">Catégorie</label>
+                <select class="form-select" id="category" name="category">
+                    <option value="">Toutes les catégories</option>
+                    <?php foreach ($categories as $category): ?>
+                        <option value="<?= (int) $category['id'] ?>"
+                            <?= (string) ($_GET['category'] ?? '') === (string) $category['id'] ? 'selected' : '' ?>>
+                            <?= \Vroum\Support\View::escape($category['name']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+        <?php endif; ?>
+        <div class="col-md-2">
+            <label class="form-label" for="sort">Trier par</label>
+            <select class="form-select" id="sort" name="sort">
+                <?php
+                $sortOptions = match ($entity) {
+                    'customers' => ['created_at' => 'Date', 'name' => 'Nom'],
+                    'products' => ['created_at' => 'Date', 'name' => 'Nom', 'sku' => 'Référence', 'price_cents' => 'Prix'],
+                    default => ['created_at' => 'Date', 'reference' => 'Référence', 'status' => 'Statut', 'total_cents' => 'Total'],
+                };
+                ?>
+                <?php foreach ($sortOptions as $key => $label): ?>
+                    <option value="<?= $key ?>" <?= ($_GET['sort'] ?? 'created_at') === $key ? 'selected' : '' ?>>
+                        <?= $label ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col-md-auto">
+            <button class="btn btn-outline-primary" type="submit">Filtrer</button>
+        </div>
+    </div>
+</form>
+<?php if ($records === []): ?>
+    <div class="alert alert-secondary" role="status">
+        Aucun résultat. Modifiez la recherche ou créez un <?= $definition['singular'] ?>.
+    </div>
+<?php else: ?>
+    <div class="table-responsive card shadow-sm">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+            <tr>
+                <?php if ($entity === 'customers'): ?>
+                    <th>Client</th><th>Téléphone</th><th>Adresse</th>
+                <?php elseif ($entity === 'products'): ?>
+                    <th>Produit</th><th>Catégorie</th><th>Référence</th><th class="text-end">Prix</th>
+                <?php else: ?>
+                    <th>Référence</th><th>Client</th><th>Statut</th><th class="text-end">Total</th>
+                <?php endif; ?>
+                <th>Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($records as $record): ?>
+                <tr>
+                    <?php if ($entity === 'customers'): ?>
+                        <td><strong><?= \Vroum\Support\View::escape($record['name']) ?></strong><br>
+                            <span class="text-muted"><?= \Vroum\Support\View::escape($record['email'] ?? '') ?></span></td>
+                        <td><?= \Vroum\Support\View::escape($record['phone'] ?? '') ?></td>
+                        <td><?= \Vroum\Support\View::escape($record['address'] ?? '') ?></td>
+                    <?php elseif ($entity === 'products'): ?>
+                        <td><strong><?= \Vroum\Support\View::escape($record['name']) ?></strong></td>
+                        <td><?= \Vroum\Support\View::escape($record['category_name']) ?></td>
+                        <td><?= \Vroum\Support\View::escape($record['sku']) ?></td>
+                        <td class="text-end"><?= number_format((int) $record['price_cents'] / 100, 2, ',', ' ') ?> €</td>
+                    <?php else: ?>
+                        <td><strong><?= \Vroum\Support\View::escape($record['reference']) ?></strong></td>
+                        <td><?= \Vroum\Support\View::escape($record['customer_name']) ?></td>
+                        <td><?= \Vroum\Support\View::escape($statuses[$record['status']] ?? $record['status']) ?></td>
+                        <td class="text-end"><?= number_format((int) $record['total_cents'] / 100, 2, ',', ' ') ?> €</td>
+                    <?php endif; ?>
+                    <td class="text-nowrap">
+                        <a class="btn btn-sm btn-outline-secondary"
+                           href="<?= $definition['prefix'] ?>/<?= (int) $record['id'] ?>">Détail</a>
+                        <?php if ($canModify): ?>
+                            <a class="btn btn-sm btn-outline-primary"
+                               href="<?= $definition['prefix'] ?>/<?= (int) $record['id'] ?>/edit">Modifier</a>
+                        <?php endif; ?>
+                        <?php if ($canDelete): ?>
+                            <form class="d-inline" method="post"
+                                  action="<?= $definition['prefix'] ?>/<?= (int) $record['id'] ?>/delete"
+                                  onsubmit="return confirm('Placer cet élément dans la corbeille ?')">
+                                <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>
+                            </form>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+<?php endif; ?>

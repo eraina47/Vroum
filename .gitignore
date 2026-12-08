@@ -1,0 +1,5 @@
+/vendor/
+/.env
+/database/vroum.sqlite
+/database/vroum.sqlite-shm
+/database/vroum.sqlite-wal

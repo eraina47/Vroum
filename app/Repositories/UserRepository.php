@@ -254,7 +254,7 @@ final class UserRepository
     public function findPasswordResetByToken(string $tokenHash): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT id, password_reset_expires_at
+            'SELECT id, email, password_reset_expires_at
              FROM "user"
              WHERE password_reset_token_hash = :token_hash AND is_active = 1
              LIMIT 1'

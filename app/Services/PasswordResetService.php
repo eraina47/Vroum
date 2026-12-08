@@ -36,30 +36,19 @@ final class PasswordResetService
             return 'request_processed';
         }
 
-        $baseUrl = $this->validatedBaseUrl();
-        if ($baseUrl === null) {
-            error_log('Vroum password reset was not sent because VROUM_BASE_URL is invalid.');
-            return 'request_processed';
-        }
-
-        $token = bin2hex(random_bytes(32));
-        $tokenHash = hash('sha256', $token);
-        $expiresAt = gmdate('Y-m-d H:i:s', time() + self::TOKEN_TTL_SECONDS);
-        if (!$this->users->savePasswordResetToken((int) $user['id'], $tokenHash, $expiresAt)) {
-            return 'request_processed';
-        }
-
-        $link = $baseUrl . '/reset-password/' . rawurlencode($token);
-        $body = "Une demande de réinitialisation du mot de passe a été faite pour votre compte Vroum.\n\n"
-            . "Pour choisir un nouveau mot de passe dans les 60 minutes, ouvrez ce lien :\n"
-            . $link . "\n\n"
-            . "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.";
-        if (!$this->mail->send($email, 'Réinitialiser votre mot de passe Vroum', $body)) {
-            $this->users->cancelPasswordResetByToken($tokenHash);
-            error_log('Vroum password reset email could not be sent.');
-        }
+        $this->sendResetLink((int) $user['id'], $email);
 
         return 'request_processed';
+    }
+
+    public function sendApprovedResetLink(int $userId): bool
+    {
+        $user = $this->users->findById($userId);
+        if ($user === null || (int) $user['is_active'] !== 1) {
+            return false;
+        }
+
+        return $this->sendResetLink($userId, (string) $user['email']);
     }
 
     public function tokenState(string $token): string
@@ -85,8 +74,12 @@ final class PasswordResetService
         return 'valid';
     }
 
-    public function reset(string $token, string $password, string $confirmation): string
-    {
+    public function reset(
+        string $token,
+        string $password,
+        string $confirmation,
+        string $email
+    ): string {
         if (!$this->isTokenFormatValid($token)) {
             return 'invalid_token';
         }
@@ -103,6 +96,12 @@ final class PasswordResetService
         ) {
             $this->users->cancelPasswordResetByToken($tokenHash);
             return 'expired_token';
+        }
+        if (
+            filter_var($email, FILTER_VALIDATE_EMAIL) === false
+            || AuthService::normalizeEmail($email) !== AuthService::normalizeEmail((string) $reset['email'])
+        ) {
+            return 'email_mismatch';
         }
         if ($password !== $confirmation) {
             return 'password_mismatch';
@@ -128,6 +127,35 @@ final class PasswordResetService
         }
 
         return 'invalid_token';
+    }
+
+    private function sendResetLink(int $userId, string $email): bool
+    {
+        $baseUrl = $this->validatedBaseUrl();
+        if ($baseUrl === null) {
+            error_log('Vroum password reset was not sent because VROUM_BASE_URL is invalid.');
+            return false;
+        }
+
+        $token = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $token);
+        $expiresAt = gmdate('Y-m-d H:i:s', time() + self::TOKEN_TTL_SECONDS);
+        if (!$this->users->savePasswordResetToken($userId, $tokenHash, $expiresAt)) {
+            return false;
+        }
+
+        $link = $baseUrl . '/reset-password/' . rawurlencode($token);
+        $body = "Une demande de réinitialisation du mot de passe a été faite pour votre compte Vroum.\n\n"
+            . "Pour choisir un nouveau mot de passe dans les 60 minutes, ouvrez ce lien :\n"
+            . $link . "\n\n"
+            . "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.";
+        if (!$this->mail->send($email, 'Réinitialiser votre mot de passe Vroum', $body)) {
+            $this->users->cancelPasswordResetByToken($tokenHash);
+            error_log('Vroum password reset email could not be sent.');
+            return false;
+        }
+
+        return true;
     }
 
     private function isTokenFormatValid(string $token): bool

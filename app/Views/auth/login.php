@@ -28,5 +28,6 @@
         <p class="mt-3 mb-0 text-center">
             Pas encore de compte ? <a href="/register">Créer un compte</a>
         </p>
+        <a class="btn btn-outline-secondary w-100 mt-3" href="/visiter">Visiter le site en lecture seule</a>
     </div>
 </section>

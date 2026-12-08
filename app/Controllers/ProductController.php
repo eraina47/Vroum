@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Vroum\Controllers;
+
+use Vroum\Services\RecordService;
+use Vroum\Support\HttpErrorResponder;
+use Vroum\Support\View;
+
+final class ProductController
+{
+    public function __construct(private readonly RecordService $records)
+    {
+    }
+
+    public function index(): void
+    {
+        $user = $_SESSION['current_user'] ?? null;
+        $products = $this->records->list('products', $_GET, $user);
+        if (!is_array($user) || ($user['role'] ?? null) === 'visiteur') {
+            $products = array_values(array_filter(
+                $products,
+                static fn (array $product): bool => (int) $product['is_active'] === 1
+            ));
+        }
+
+        View::render('records/list', [
+            'title' => 'Produits',
+            'entity' => 'products',
+            'records' => $products,
+            'categories' => $this->records->formOptions('products', $user)['categories'],
+        ]);
+    }
+
+    public function show(string $id): void
+    {
+        $productId = filter_var($id, FILTER_VALIDATE_INT);
+        $record = $productId === false
+            ? null
+            : $this->records->find('products', (int) $productId, $_SESSION['current_user'] ?? null);
+        if ($record === null || (int) $record['is_active'] !== 1) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+
+        View::render('records/show', [
+            'title' => 'Détail du produit',
+            'entity' => 'products',
+            'record' => $record,
+        ]);
+    }
+}

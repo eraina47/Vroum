@@ -1,0 +1,465 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Vroum\Repositories;
+
+use PDO;
+use RuntimeException;
+
+final class RecordRepository
+{
+    public function __construct(private readonly PDO $pdo)
+    {
+    }
+
+    public function listRecords(
+        string $entity,
+        array $filters = [],
+        ?int $ownerId = null,
+        bool $trashOnly = false,
+        int $page = 1,
+        int $pageSize = 25
+    ): array {
+        $config = $this->queryConfig($entity);
+        $where = [$trashOnly ? $config['deleted'] . ' IS NOT NULL' : $config['deleted'] . ' IS NULL'];
+        $parameters = [];
+
+        if ($ownerId !== null && in_array($entity, ['customers', 'orders'], true)) {
+            $where[] = $config['owner'] . ' = :owner_id';
+            $parameters[':owner_id'] = $ownerId;
+        }
+        if ($entity === 'orders' && !$trashOnly) {
+            $where[] = 'c.supprime_le IS NULL';
+        }
+
+        $query = trim((string) ($filters['q'] ?? ''));
+        if ($query !== '') {
+            $searchParts = [];
+            foreach ($config['search'] as $index => $column) {
+                $placeholder = ':search_' . $index;
+                $searchParts[] = $column . ' LIKE ' . $placeholder;
+                $parameters[$placeholder] = '%' . $query . '%';
+            }
+            $where[] = '(' . implode(' OR ', $searchParts) . ')';
+        }
+
+        if ($entity === 'orders' && in_array(
+            $filters['status'] ?? '',
+            ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'],
+            true
+        )) {
+            $where[] = 'o.status = :status';
+            $parameters[':status'] = $filters['status'];
+        }
+        if (
+            $entity === 'products'
+            && filter_var($filters['category'] ?? null, FILTER_VALIDATE_INT) !== false
+            && isset($filters['category'])
+        ) {
+            $where[] = 'p.category_id = :category_id';
+            $parameters[':category_id'] = (int) $filters['category'];
+        }
+
+        $sort = is_string($filters['sort'] ?? null) ? $filters['sort'] : 'created_at';
+        $sortColumn = $config['sort'][$sort] ?? $config['sort']['created_at'];
+        $direction = strtolower((string) ($filters['direction'] ?? 'desc')) === 'asc' ? 'ASC' : 'DESC';
+        $page = max(1, min(100000, $page));
+        $pageSize = max(1, min(100, $pageSize));
+        $offset = ($page - 1) * $pageSize;
+
+        $statement = $this->pdo->prepare(
+            'SELECT ' . $config['select'] . ' FROM ' . $config['from']
+            . ' WHERE ' . implode(' AND ', $where)
+            . ' ORDER BY ' . $sortColumn . ' ' . $direction . ', ' . $config['id'] . ' DESC'
+            . ' LIMIT :limit OFFSET :offset'
+        );
+        foreach ($parameters as $key => $value) {
+            $statement->bindValue($key, $value);
+        }
+        $statement->bindValue(':limit', $pageSize, PDO::PARAM_INT);
+        $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->fetchAll();
+    }
+
+    public function find(string $entity, int $id, ?int $ownerId = null): ?array
+    {
+        $config = $this->queryConfig($entity);
+        $where = [$config['id'] . ' = :id', $config['deleted'] . ' IS NULL'];
+        $parameters = [':id' => $id];
+        if ($ownerId !== null && in_array($entity, ['customers', 'orders'], true)) {
+            $where[] = $config['owner'] . ' = :owner_id';
+            $parameters[':owner_id'] = $ownerId;
+        }
+        if ($entity === 'orders') {
+            $where[] = 'c.supprime_le IS NULL';
+        }
+
+        $statement = $this->pdo->prepare(
+            'SELECT ' . $config['select'] . ' FROM ' . $config['from']
+            . ' WHERE ' . implode(' AND ', $where) . ' LIMIT 1'
+        );
+        $statement->execute($parameters);
+        $record = $statement->fetch();
+        if ($record === false) {
+            return null;
+        }
+
+        if ($entity === 'orders') {
+            $record['lines'] = $this->orderLines($id);
+        }
+
+        return $record;
+    }
+
+    public function categories(): array
+    {
+        return $this->pdo->query('SELECT id, name FROM category ORDER BY name')->fetchAll();
+    }
+
+    public function categoryExists(int $id): bool
+    {
+        $statement = $this->pdo->prepare('SELECT 1 FROM category WHERE id = :id LIMIT 1');
+        $statement->execute([':id' => $id]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    public function skuExists(string $sku, ?int $exceptId = null): bool
+    {
+        $sql = 'SELECT 1 FROM product WHERE sku = :sku';
+        $parameters = [':sku' => $sku];
+        if ($exceptId !== null) {
+            $sql .= ' AND id <> :except_id';
+            $parameters[':except_id'] = $exceptId;
+        }
+        $statement = $this->pdo->prepare($sql . ' LIMIT 1');
+        $statement->execute($parameters);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    public function activeProducts(): array
+    {
+        return $this->pdo->query(
+            'SELECT id, sku, name, price_cents
+             FROM product
+             WHERE is_active = 1 AND supprime_le IS NULL
+             ORDER BY name'
+        )->fetchAll();
+    }
+
+    public function createCustomer(array $record, int $ownerId): int
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO customer (name, email, phone, address, user_id)
+             VALUES (:name, :email, :phone, :address, :user_id)'
+        );
+        $statement->execute([
+            ':name' => $record['name'],
+            ':email' => $record['email'],
+            ':phone' => $record['phone'],
+            ':address' => $record['address'],
+            ':user_id' => $ownerId,
+        ]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    public function createProduct(array $record): int
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO product (category_id, sku, name, description, price_cents)
+             VALUES (:category_id, :sku, :name, :description, :price_cents)'
+        );
+        $statement->execute([
+            ':category_id' => $record['category_id'],
+            ':sku' => $record['sku'],
+            ':name' => $record['name'],
+            ':description' => $record['description'],
+            ':price_cents' => $record['price_cents'],
+        ]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    public function createOrder(array $record, ?int $ownerId): int
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $customerQuery = $this->pdo->prepare(
+                'SELECT id FROM customer
+                 WHERE id = :id AND supprime_le IS NULL'
+                 . ($ownerId === null ? '' : ' AND user_id = :owner_id')
+                 . ' LIMIT 1'
+            );
+            $customerParameters = [':id' => $record['customer_id']];
+            if ($ownerId !== null) {
+                $customerParameters[':owner_id'] = $ownerId;
+            }
+            $customerQuery->execute($customerParameters);
+            if ($customerQuery->fetchColumn() === false) {
+                throw new RuntimeException('Le client sélectionné est introuvable.');
+            }
+
+            $insertOrder = $this->pdo->prepare(
+                'INSERT INTO "order" (reference, customer_id, status)
+                 VALUES (:reference, :customer_id, :status)'
+            );
+            $insertOrder->execute([
+                ':reference' => $record['reference'],
+                ':customer_id' => $record['customer_id'],
+                ':status' => 'pending',
+            ]);
+            $orderId = (int) $this->pdo->lastInsertId();
+            $productQuery = $this->pdo->prepare(
+                'SELECT id, name, price_cents
+                 FROM product
+                 WHERE id = :id AND is_active = 1 AND supprime_le IS NULL
+                 LIMIT 1'
+            );
+            $insertLine = $this->pdo->prepare(
+                'INSERT INTO order_line
+                    (order_id, product_id, product_name_snapshot, quantity, unit_price_cents)
+                 VALUES (:order_id, :product_id, :name, :quantity, :price_cents)'
+            );
+            foreach ($record['lines'] as $line) {
+                $productQuery->execute([':id' => $line['product_id']]);
+                $product = $productQuery->fetch();
+                if ($product === false) {
+                    throw new RuntimeException('Un produit sélectionné est introuvable.');
+                }
+                $insertLine->execute([
+                    ':order_id' => $orderId,
+                    ':product_id' => $product['id'],
+                    ':name' => $product['name'],
+                    ':quantity' => $line['quantity'],
+                    ':price_cents' => $product['price_cents'],
+                ]);
+            }
+            $this->pdo->commit();
+
+            return $orderId;
+        } catch (\Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public function updateCustomer(int $id, array $record, ?int $ownerId): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE customer
+             SET name = :name, email = :email, phone = :phone, address = :address
+             WHERE id = :id AND supprime_le IS NULL'
+             . ($ownerId === null ? '' : ' AND user_id = :owner_id')
+        );
+        $parameters = [
+            ':name' => $record['name'],
+            ':email' => $record['email'],
+            ':phone' => $record['phone'],
+            ':address' => $record['address'],
+            ':id' => $id,
+        ];
+        if ($ownerId !== null) {
+            $parameters[':owner_id'] = $ownerId;
+        }
+        $statement->execute($parameters);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function updateProduct(int $id, array $record): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE product
+             SET category_id = :category_id, sku = :sku, name = :name,
+                 description = :description, price_cents = :price_cents
+             WHERE id = :id AND supprime_le IS NULL'
+        );
+        $statement->execute([
+            ':category_id' => $record['category_id'],
+            ':sku' => $record['sku'],
+            ':name' => $record['name'],
+            ':description' => $record['description'],
+            ':price_cents' => $record['price_cents'],
+            ':id' => $id,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function updateOrderStatus(int $id, string $status, ?int $ownerId): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "order"
+             SET status = :status, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+             WHERE id = :id AND supprime_le IS NULL'
+             . ($ownerId === null
+                ? ''
+                : ' AND EXISTS (
+                    SELECT 1 FROM customer c
+                    WHERE c.id = "order".customer_id AND c.user_id = :owner_id
+                 )')
+        );
+        $parameters = [':status' => $status, ':id' => $id];
+        if ($ownerId !== null) {
+            $parameters[':owner_id'] = $ownerId;
+        }
+        $statement->execute($parameters);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function softDelete(string $entity, int $id, ?int $ownerId): bool
+    {
+        $config = $this->queryConfig($entity);
+        $table = $config['table'];
+        $where = ['id = :id', 'supprime_le IS NULL'];
+        $parameters = [':id' => $id, ':deleted_at' => gmdate('Y-m-d\TH:i:s\Z')];
+        if ($ownerId !== null && $entity === 'customers') {
+            $where[] = 'user_id = :owner_id';
+            $parameters[':owner_id'] = $ownerId;
+        }
+        if ($entity === 'orders' && $ownerId !== null) {
+            $where[] = 'EXISTS (
+                SELECT 1 FROM customer c
+                WHERE c.id = "order".customer_id AND c.user_id = :owner_id
+            )';
+            $parameters[':owner_id'] = $ownerId;
+        }
+        $statement = $this->pdo->prepare(
+            'UPDATE ' . $table . ' SET supprime_le = :deleted_at WHERE ' . implode(' AND ', $where)
+        );
+        $statement->execute($parameters);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function restore(string $entity, int $id, ?int $ownerId): bool
+    {
+        $config = $this->queryConfig($entity);
+        $where = ['id = :id', 'supprime_le IS NOT NULL'];
+        $parameters = [':id' => $id];
+        if ($ownerId !== null && $entity === 'customers') {
+            $where[] = 'user_id = :owner_id';
+            $parameters[':owner_id'] = $ownerId;
+        } elseif ($ownerId !== null && $entity === 'orders') {
+            $where[] = 'EXISTS (
+                SELECT 1 FROM customer c
+                WHERE c.id = "order".customer_id AND c.user_id = :owner_id
+            )';
+            $parameters[':owner_id'] = $ownerId;
+        }
+        $statement = $this->pdo->prepare(
+            'UPDATE ' . $config['table'] . ' SET supprime_le = NULL WHERE ' . implode(' AND ', $where)
+        );
+        $statement->execute($parameters);
+
+        return $statement->rowCount() === 1;
+    }
+
+    public function dashboard(?int $ownerId): array
+    {
+        $ownerFilter = $ownerId === null ? '' : ' AND c.user_id = :owner_id';
+        $statement = $this->pdo->prepare(
+            'SELECT COUNT(*) AS order_count,
+                    COALESCE(SUM(CASE WHEN date(o.ordered_at) = date(\'now\') THEN 1 ELSE 0 END), 0) AS today_count,
+                    COALESCE(SUM(CASE WHEN o.status = \'pending\' THEN 1 ELSE 0 END), 0) AS pending_count,
+                    COALESCE(SUM(CASE WHEN o.status <> \'cancelled\' THEN o.total_cents ELSE 0 END), 0) AS revenue_cents
+             FROM "order" o
+             JOIN customer c ON c.id = o.customer_id
+             WHERE o.supprime_le IS NULL AND c.supprime_le IS NULL' . $ownerFilter
+        );
+        $statement->execute($ownerId === null ? [] : [':owner_id' => $ownerId]);
+        $summary = $statement->fetch();
+
+        $daily = $this->pdo->prepare(
+            'SELECT date(o.ordered_at) AS day,
+                    COALESCE(SUM(CASE WHEN o.status <> \'cancelled\' THEN o.total_cents ELSE 0 END), 0) AS revenue_cents
+             FROM "order" o
+             JOIN customer c ON c.id = o.customer_id
+             WHERE o.supprime_le IS NULL
+               AND c.supprime_le IS NULL
+               AND date(o.ordered_at) >= date(\'now\', \'-6 days\')' . $ownerFilter . '
+             GROUP BY date(o.ordered_at)
+             ORDER BY day'
+        );
+        $daily->execute($ownerId === null ? [] : [':owner_id' => $ownerId]);
+
+        return ['summary' => $summary, 'daily' => $daily->fetchAll()];
+    }
+
+    private function orderLines(int $orderId): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT product_id, product_name_snapshot AS name, quantity, unit_price_cents
+             FROM order_line
+             WHERE order_id = :order_id
+             ORDER BY id'
+        );
+        $statement->execute([':order_id' => $orderId]);
+
+        return $statement->fetchAll();
+    }
+
+    private function queryConfig(string $entity): array
+    {
+        $configs = [
+            'customers' => [
+                'table' => 'customer',
+                'id' => 'c.id',
+                'deleted' => 'c.supprime_le',
+                'owner' => 'c.user_id',
+                'from' => 'customer c',
+                'select' => 'c.id, c.name, c.email, c.phone, c.address, c.created_at, c.user_id, c.supprime_le',
+                'search' => ['c.name', 'COALESCE(c.email, \'\')', 'COALESCE(c.phone, \'\')'],
+                'sort' => ['id' => 'c.id', 'name' => 'c.name', 'created_at' => 'c.created_at'],
+            ],
+            'products' => [
+                'table' => 'product',
+                'id' => 'p.id',
+                'deleted' => 'p.supprime_le',
+                'from' => 'product p JOIN category cat ON cat.id = p.category_id',
+                'select' => 'p.id, p.category_id, cat.name AS category_name, p.sku, p.name,
+                    p.description, p.price_cents, p.is_active, p.created_at, p.supprime_le',
+                'search' => ['p.sku', 'p.name', 'COALESCE(p.description, \'\')', 'cat.name'],
+                'sort' => [
+                    'id' => 'p.id',
+                    'name' => 'p.name',
+                    'sku' => 'p.sku',
+                    'price_cents' => 'p.price_cents',
+                    'created_at' => 'p.created_at',
+                ],
+            ],
+            'orders' => [
+                'table' => '"order"',
+                'id' => 'o.id',
+                'deleted' => 'o.supprime_le',
+                'owner' => 'c.user_id',
+                'from' => '"order" o JOIN customer c ON c.id = o.customer_id',
+                'select' => 'o.id, o.reference, o.customer_id, c.name AS customer_name,
+                    o.status, o.ordered_at, o.total_cents, o.created_at, o.supprime_le',
+                'search' => ['o.reference', 'c.name'],
+                'sort' => [
+                    'id' => 'o.id',
+                    'reference' => 'o.reference',
+                    'status' => 'o.status',
+                    'ordered_at' => 'o.ordered_at',
+                    'total_cents' => 'o.total_cents',
+                    'created_at' => 'o.created_at',
+                ],
+            ],
+        ];
+
+        if (!isset($configs[$entity])) {
+            throw new \InvalidArgumentException('Type de fiche inconnu.');
+        }
+
+        return $configs[$entity];
+    }
+}

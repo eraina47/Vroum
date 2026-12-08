@@ -17,11 +17,8 @@
         "db:migrate": "php database/migrate.php",
         "test:auth": "php tests/auth_test.php",
         "test:authorization": "php tests/authorization_test.php",
-        "test:dashboard": "php tests/dashboard_test.php",
-        "test:feedback": "php tests/feedback_test.php",
         "test:profile": "php tests/profile_test.php",
-        "test:lists": "php tests/list_performance_test.php",
-        "test:records": "php tests/records_test.php",
-        "test:password-reset": "php tests/password_reset_test.php"
+        "test:password-reset": "php tests/password_reset_test.php",
+        "test:records": "php tests/records_test.php"
     }
 }

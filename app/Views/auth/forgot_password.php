@@ -7,7 +7,7 @@
             require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'feedback.php';
             ?>
         <?php endif; ?>
-        <p>Indiquez l’adresse e-mail associée à votre compte. Si un compte existe, un lien de réinitialisation sera envoyé.</p>
+        <p>Indiquez l’adresse e-mail associée à votre compte. La demande sera vérifiée par un administrateur.</p>
         <form method="post" action="/forgot-password">
             <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
             <div class="mb-3">
@@ -16,7 +16,7 @@
                        autocomplete="email" required
                        value="<?= \Vroum\Support\View::escape($email ?? '') ?>">
             </div>
-            <button class="btn btn-primary w-100" type="submit">Envoyer le lien</button>
+            <button class="btn btn-primary w-100" type="submit">Envoyer la demande</button>
         </form>
         <p class="mt-3 mb-0 text-center"><a href="/login">Retour à la connexion</a></p>
     </div>

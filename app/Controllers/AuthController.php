@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Vroum\Controllers;
 
 use Vroum\Repositories\UserRepository;
+use Vroum\Services\AdminPasswordResetRequestService;
 use Vroum\Services\AuthService;
 use Vroum\Services\PasswordResetService;
 use Vroum\Services\ProfileService;
 use Vroum\Support\Csrf;
 use Vroum\Support\FlashMessage;
+use Vroum\Support\HttpErrorResponder;
 use Vroum\Support\Session;
 use Vroum\Support\View;
 
@@ -19,14 +21,15 @@ final class AuthController
         private readonly AuthService $auth,
         private readonly UserRepository $users,
         private readonly ProfileService $profile,
-        private readonly PasswordResetService $passwordReset
+        private readonly PasswordResetService $passwordReset,
+        private readonly AdminPasswordResetRequestService $resetRequests
     ) {
     }
 
     public function showRegister(): void
     {
         if (isset($_SESSION['user_id'])) {
-            $this->redirect('/produits');
+            $this->redirect('/login');
         }
         View::render('auth/register', ['title' => 'Créer un compte']);
     }
@@ -60,19 +63,24 @@ final class AuthController
             return;
         }
 
-        $user = $this->users->findByEmail(AuthService::normalizeEmail($email));
-        if ($user === null) {
-            throw new \RuntimeException('Le compte créé est introuvable.');
-        }
-        Session::authenticate((int) $user['id'], (int) $user['session_version']);
         FlashMessage::set('success', 'Votre compte a été créé.');
-        $this->redirect('/account');
+        $this->redirect('/login');
     }
 
     public function showLogin(): void
     {
         if (isset($_SESSION['user_id'])) {
-            $this->redirect('/produits');
+            $user = $this->users->findById((int) $_SESSION['user_id']);
+            if (
+                $user === null
+                || (int) $user['is_active'] !== 1
+                || (int) $user['session_version'] !== (int) ($_SESSION['session_version'] ?? -1)
+            ) {
+                Session::logout();
+                Session::start();
+            } else {
+                $_SESSION['current_user'] = $user;
+            }
         }
         View::render('auth/login', ['title' => 'Connexion']);
     }
@@ -113,7 +121,7 @@ final class AuthController
         if (filter_var($ipAddress, FILTER_VALIDATE_IP) === false) {
             $ipAddress = 'unknown';
         }
-        $result = $this->passwordReset->request($fields['email'], $ipAddress);
+        $result = $this->resetRequests->request($fields['email'], $ipAddress);
         if ($result === 'invalid_email') {
             \Flight::response()->status(422);
             View::render('auth/forgot_password', [
@@ -126,7 +134,7 @@ final class AuthController
 
         FlashMessage::set(
             'success',
-            'Si un compte est associé à cette adresse, un lien de réinitialisation lui sera envoyé.'
+            'Si un compte correspond à cette adresse, la demande sera transmise à l’administrateur.'
         );
         $this->redirect('/forgot-password');
     }
@@ -157,7 +165,8 @@ final class AuthController
         $result = $this->passwordReset->reset(
             $token,
             $this->postString('new_password'),
-            $this->postString('password_confirmation')
+            $this->postString('password_confirmation'),
+            $this->postString('email')
         );
         if ($result === 'password_reset') {
             FlashMessage::set('success', 'Votre mot de passe a été réinitialisé. Vous pouvez vous connecter.');
@@ -166,6 +175,7 @@ final class AuthController
 
         $messages = [
             'password_mismatch' => 'Les deux mots de passe ne correspondent pas.',
+            'email_mismatch' => 'L’adresse e-mail ne correspond pas au compte associé à ce lien.',
             'invalid_password' => 'Le mot de passe doit contenir entre 12 et 128 caractères.',
             'expired_token' => 'Ce lien a expiré. Demandez-en un nouveau.',
             'invalid_token' => 'Ce lien est invalide ou a déjà été utilisé.',
@@ -212,10 +222,45 @@ final class AuthController
             throw new \RuntimeException('Le compte connecté est introuvable.');
         }
 
+        $currentUser = $this->users->findById((int) $user['id']);
+        if ($currentUser === null) {
+            Session::logout();
+            throw new \RuntimeException('Le compte connecté est introuvable.');
+        }
+        $_SESSION['current_user'] = $currentUser;
         FlashMessage::set('success', 'Connexion réussie.');
-        $this->redirect((int) $user['must_change_password'] === 1
-            ? '/password/change'
-            : ((string) $user['role'] === 'visiteur' ? '/produits' : '/account'));
+        $this->redirect('/login');
+    }
+
+    public function adminPasswordResetRequests(): void
+    {
+        $this->renderAdminPasswordResetRequests();
+    }
+
+    public function approvePasswordResetRequest(string $id): void
+    {
+        if (!$this->validateCsrf()) {
+            \Flight::response()->status(400);
+            $this->renderAdminPasswordResetRequests('La requête a expiré. Rechargez la page et réessayez.');
+            return;
+        }
+
+        $requestId = filter_var($id, FILTER_VALIDATE_INT);
+        if ($requestId === false || $requestId < 1) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+
+        $result = $this->resetRequests->approve((int) $requestId);
+        if ($result === 'link_sent') {
+            FlashMessage::set('success', 'Le lien sécurisé a été envoyé à l’adresse du client.');
+            $this->redirect('/admin/password-reset-requests');
+        }
+
+        \Flight::response()->status($result === 'mail_unavailable' ? 503 : 404);
+        $this->renderAdminPasswordResetRequests($result === 'mail_unavailable'
+            ? 'L’e-mail n’a pas pu être envoyé. Vérifiez la configuration SMTP avant de réessayer.'
+            : 'Cette demande n’est plus disponible.');
     }
 
     public function logout(): void
@@ -512,7 +557,11 @@ final class AuthController
 
     private function renderPasswordReset(string $token, string $state, ?string $message = null): void
     {
-        $validToken = in_array($state, ['valid', 'error', 'password_mismatch', 'invalid_password'], true);
+        $validToken = in_array(
+            $state,
+            ['valid', 'error', 'email_mismatch', 'password_mismatch', 'invalid_password'],
+            true
+        );
         if ($validToken) {
             $tokenState = $this->passwordReset->tokenState($token);
             if ($tokenState !== 'valid') {
@@ -548,6 +597,15 @@ final class AuthController
             'users' => $this->users->listForAdministration(),
             'roles' => ['visiteur', 'utilisateur', 'gestionnaire', 'administrateur'],
             'user' => $_SESSION['current_user'],
+        ]);
+    }
+
+    private function renderAdminPasswordResetRequests(?string $error = null): void
+    {
+        View::render('admin/password_reset_requests', [
+            'title' => 'Demandes de réinitialisation',
+            'requests' => $this->resetRequests->pending(),
+            'error' => $error,
         ]);
     }
 

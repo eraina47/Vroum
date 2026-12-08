@@ -15,6 +15,11 @@
             <form method="post" action="/reset-password/<?= \Vroum\Support\View::escape($token) ?>">
                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                 <div class="mb-3">
+                    <label class="form-label" for="email">Adresse e-mail du compte</label>
+                    <input class="form-control" id="email" name="email" type="email" maxlength="254"
+                           autocomplete="email" required>
+                </div>
+                <div class="mb-3">
                     <label class="form-label" for="new_password">Nouveau mot de passe</label>
                     <input class="form-control" id="new_password" name="new_password" type="password"
                            minlength="12" maxlength="128" autocomplete="new-password" required>
