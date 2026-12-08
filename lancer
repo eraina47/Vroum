@@ -1,0 +1,12 @@
+# Créer le fichier local sans écraser une configuration existante.
+if (-not (Test-Path .env)) {
+    Copy-Item .env.example .env
+}
+notepad .env
+
+# Pour les liens e-mail, configurer dans .env l'expéditeur et les paramètres
+# SMTP (hôte, port, utilisateur, mot de passe et chiffrement TLS/SSL).
+composer install
+php database/migrate.php
+php database/seed.php
+php -S 127.0.0.1:8000 -t public public/index.php
