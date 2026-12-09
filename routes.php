@@ -149,6 +149,9 @@ $authenticated = new AuthMiddleware($userRepository);
     \Flight::route('GET /', [$orderController, 'index']);
     \Flight::route('GET /@id:[0-9]+', [$orderController, 'show']);
 }, [$authenticated, new RoleMiddleware('orders.view')]);
+\Flight::group('/dashboard', static function () use ($orderController): void {
+    \Flight::route('GET /', [$orderController, 'dashboard']);
+}, [$authenticated, new RoleMiddleware('view_dashboard')]);
 \Flight::group('/commandes', static function () use ($orderController): void {
     \Flight::route('POST /@id:[0-9]+/decision', [$orderController, 'decide']);
 }, [$authenticated, new RoleMiddleware('orders.modify')]);

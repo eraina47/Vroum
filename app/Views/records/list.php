@@ -47,6 +47,24 @@ $statuses = ['en_attente' => 'En attente', 'confirmee' => 'Confirmée', 'en_cour
                     <?php endforeach; ?>
                 </select>
             </div>
+            <div class="col-md-2">
+                <label class="form-label" for="from">Du</label>
+                <input class="form-control" id="from" name="from" type="date"
+                       value="<?= \Vroum\Support\View::escape(is_string($_GET['from'] ?? null) ? $_GET['from'] : '') ?>">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="to">Au</label>
+                <input class="form-control" id="to" name="to" type="date"
+                       value="<?= \Vroum\Support\View::escape(is_string($_GET['to'] ?? null) ? $_GET['to'] : '') ?>">
+            </div>
+            <div class="col-md-auto">
+                <div class="form-check">
+                    <input class="form-check-input" id="exclude_cancelled" name="exclude_cancelled"
+                           type="checkbox" value="1"
+                        <?= ($_GET['exclude_cancelled'] ?? '') === '1' ? 'checked' : '' ?>>
+                    <label class="form-check-label" for="exclude_cancelled">Exclure les annulées</label>
+                </div>
+            </div>
         <?php elseif ($entity === 'products' && !empty($categories)): ?>
             <div class="col-md-3">
                 <label class="form-label" for="category">Catégorie</label>

@@ -27,6 +27,7 @@
         "test:seed": "php tests/database_seed_test.php",
         "test:schema-migration": "php tests/vehicle_schema_migration_test.php",
         "test:customers-routes": "php tests/customers_routes_test.php",
-        "test:trash": "php tests/trash_routes_test.php"
+        "test:trash": "php tests/trash_routes_test.php",
+        "test:dashboard": "php tests/dashboard_test.php"
     }
 }

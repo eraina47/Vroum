@@ -19,10 +19,25 @@ final class OrderController
 
     public function index(): void
     {
+        $filters = $_GET;
+        foreach (['from', 'to'] as $dateFilter) {
+            $date = $filters[$dateFilter] ?? '';
+            if ($date !== '' && (!is_string($date) || !$this->isIsoDate($date))) {
+                \Flight::response()->status(400);
+                View::render('errors/400', ['title' => 'Filtre invalide']);
+                return;
+            }
+        }
+        if (($filters['exclude_cancelled'] ?? '') !== '' && ($filters['exclude_cancelled'] ?? '') !== '1') {
+            \Flight::response()->status(400);
+            View::render('errors/400', ['title' => 'Filtre invalide']);
+            return;
+        }
+
         View::render('records/list', [
             'title' => 'Réservations',
             'entity' => 'orders',
-            'records' => $this->records->list('orders', $_GET, $_SESSION['current_user'] ?? null),
+            'records' => $this->records->list('orders', $filters, $_SESSION['current_user'] ?? null),
         ]);
     }
 
@@ -160,9 +175,33 @@ final class OrderController
 
     public function dashboard(): void
     {
+        $user = $_SESSION['current_user'] ?? null;
+        $role = is_array($user) ? ($user['role'] ?? null) : null;
+        if (!Permissions::allows($role, 'view_dashboard')) {
+            HttpErrorResponder::forbidden();
+            return;
+        }
+
+        $period = $_GET['period'] ?? '7_days';
+        if (!is_string($period) || !in_array($period, ['7_days', '30_days', 'current_month'], true)) {
+            \Flight::response()->status(400);
+            View::render('errors/400', ['title' => 'Période invalide']);
+            return;
+        }
+
         View::render('records/dashboard', [
             'title' => 'Tableau de bord',
-            'dashboard' => $this->records->dashboard($_SESSION['current_user'] ?? null),
+            'dashboard' => $this->records->dashboard($user, $period),
         ]);
+    }
+
+    private function isIsoDate(string $date): bool
+    {
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date, new \DateTimeZone('UTC'));
+        $errors = \DateTimeImmutable::getLastErrors();
+
+        return $parsed !== false
+            && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+            && $parsed->format('Y-m-d') === $date;
     }
 }

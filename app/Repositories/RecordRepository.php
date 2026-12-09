@@ -153,42 +153,30 @@ final class RecordRepository
         int $pageSize = 25
     ): array {
         $config = $this->queryConfig($entity);
-        $where = [$trashOnly ? $config['deleted'] . ' IS NOT NULL' : $config['deleted'] . ' IS NULL'];
-        $parameters = [];
+        if ($entity === 'orders') {
+            $orderFilters = $this->orderFilters($filters, $ownerId, $trashOnly);
+            $where = $orderFilters['where'];
+            $parameters = $orderFilters['parameters'];
+        } else {
+            $where = [$trashOnly ? $config['deleted'] . ' IS NOT NULL' : $config['deleted'] . ' IS NULL'];
+            $parameters = [];
+            if ($ownerId !== null && $entity === 'customers') {
+                $where[] = $config['owner'] . ' = :owner_id';
+                $parameters[':owner_id'] = $ownerId;
+            }
 
-        if ($ownerId !== null && in_array($entity, ['customers', 'orders'], true)) {
-            $where[] = $config['owner'] . ' = :owner_id';
-            $parameters[':owner_id'] = $ownerId;
-        }
-        if ($entity === 'orders' && !$trashOnly) {
-            $where[] = 'c.supprime_le IS NULL';
-            if ($ownerId !== null) {
-                $where[] = 'o.customer_hidden_at IS NULL';
+            $query = trim((string) ($filters['q'] ?? ''));
+            if ($query !== '') {
+                $searchParts = [];
+                foreach ($config['search'] as $index => $column) {
+                    $placeholder = ':search_' . $index;
+                    $searchParts[] = $column . ' LIKE ' . $placeholder;
+                    $parameters[$placeholder] = '%' . $query . '%';
+                }
+                $where[] = '(' . implode(' OR ', $searchParts) . ')';
             }
         }
-        if ($entity === 'orders' && !empty($filters['history'])) {
-            $where[] = 'o.status IN (\'terminee\', \'annulee\')';
-        }
 
-        $query = trim((string) ($filters['q'] ?? ''));
-        if ($query !== '') {
-            $searchParts = [];
-            foreach ($config['search'] as $index => $column) {
-                $placeholder = ':search_' . $index;
-                $searchParts[] = $column . ' LIKE ' . $placeholder;
-                $parameters[$placeholder] = '%' . $query . '%';
-            }
-            $where[] = '(' . implode(' OR ', $searchParts) . ')';
-        }
-
-        if ($entity === 'orders' && in_array(
-            $filters['status'] ?? '',
-            ['en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee'],
-            true
-        )) {
-            $where[] = 'o.status = :status';
-            $parameters[':status'] = $filters['status'];
-        }
         if ($entity === 'products' && in_array(
             $filters['status'] ?? '',
             ['disponible', 'maintenance', 'hors_service'],
@@ -1108,37 +1096,145 @@ final class RecordRepository
         }
     }
 
-    public function dashboard(?int $ownerId): array
+    public function dashboardForPeriod(?int $ownerId, array $period): array
     {
-        $ownerFilter = $ownerId === null
-            ? ''
-            : ' AND c.user_id = :owner_id AND o.customer_hidden_at IS NULL';
-        $statement = $this->pdo->prepare(
-            'SELECT COUNT(*) AS order_count,
-                    COALESCE(SUM(CASE WHEN date(o.ordered_at) = date(\'now\') THEN 1 ELSE 0 END), 0) AS today_count,
-                    COALESCE(SUM(CASE WHEN o.status = \'en_attente\' THEN 1 ELSE 0 END), 0) AS pending_count,
-                    COALESCE(SUM(CASE WHEN o.status <> \'annulee\' THEN o.total_cents ELSE 0 END), 0) AS revenue_cents
-             FROM "order" o
-             JOIN customer c ON c.id = o.customer_id
-             WHERE o.supprime_le IS NULL AND c.supprime_le IS NULL' . $ownerFilter
-        );
-        $statement->execute($ownerId === null ? [] : [':owner_id' => $ownerId]);
-        $summary = $statement->fetch();
+        $today = new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
+        $todayStart = $today->format('Y-m-d');
+        $tomorrow = $today->modify('+1 day')->format('Y-m-d');
 
-        $daily = $this->pdo->prepare(
-            'SELECT date(o.ordered_at) AS day,
-                    COALESCE(SUM(CASE WHEN o.status <> \'annulee\' THEN o.total_cents ELSE 0 END), 0) AS revenue_cents
-             FROM "order" o
-             JOIN customer c ON c.id = o.customer_id
-             WHERE o.supprime_le IS NULL
-               AND c.supprime_le IS NULL
-               AND date(o.ordered_at) >= date(\'now\', \'-6 days\')' . $ownerFilter . '
+        $periodFilters = [
+            'from' => $period['from'],
+            'to' => $period['to'],
+        ];
+        $revenueFilters = $periodFilters;
+        $revenueFilters['exclude_cancelled'] = '1';
+        $revenueFilter = $this->orderFilters($revenueFilters, $ownerId, false);
+        $revenueQuery = $this->pdo->prepare(
+            'SELECT COALESCE(SUM(o.total_cents), 0)
+             FROM "order" o JOIN customer c ON c.id = o.customer_id
+             WHERE ' . implode(' AND ', $revenueFilter['where'])
+        );
+        $revenueQuery->execute($revenueFilter['parameters']);
+        $revenue = (int) $revenueQuery->fetchColumn();
+
+        $pendingFilters = $periodFilters;
+        unset($pendingFilters['exclude_cancelled']);
+        $pendingFilters['status'] = 'en_attente';
+        $pendingFilter = $this->orderFilters($pendingFilters, $ownerId, false);
+        $pendingQuery = $this->pdo->prepare(
+            'SELECT COUNT(*)
+             FROM "order" o JOIN customer c ON c.id = o.customer_id
+             WHERE ' . implode(' AND ', $pendingFilter['where'])
+        );
+        $pendingQuery->execute($pendingFilter['parameters']);
+        $pending = (int) $pendingQuery->fetchColumn();
+
+        $periodFilter = $this->orderFilters($periodFilters, $ownerId, false);
+        $periodCountQuery = $this->pdo->prepare(
+            'SELECT COUNT(*)
+             FROM "order" o JOIN customer c ON c.id = o.customer_id
+             WHERE ' . implode(' AND ', $periodFilter['where'])
+        );
+        $periodCountQuery->execute($periodFilter['parameters']);
+        $periodOrderCount = (int) $periodCountQuery->fetchColumn();
+
+        $todayFilter = $this->orderFilters([
+            'from' => $todayStart,
+            'to' => $todayStart,
+        ], $ownerId, false);
+        $todayQuery = $this->pdo->prepare(
+            'SELECT COUNT(*)
+             FROM "order" o JOIN customer c ON c.id = o.customer_id
+             WHERE ' . implode(' AND ', $todayFilter['where'])
+        );
+        $todayQuery->execute($todayFilter['parameters']);
+        $todayCount = (int) $todayQuery->fetchColumn();
+
+        $dailyFilter = $this->orderFilters($periodFilters, $ownerId, false);
+        $dailyQuery = $this->pdo->prepare(
+            'SELECT date(o.ordered_at) AS day, COALESCE(SUM(o.total_cents), 0) AS revenue_cents
+             FROM "order" o JOIN customer c ON c.id = o.customer_id
+             WHERE ' . implode(' AND ', $dailyFilter['where']) . '
              GROUP BY date(o.ordered_at)
              ORDER BY day'
         );
-        $daily->execute($ownerId === null ? [] : [':owner_id' => $ownerId]);
+        $dailyQuery->execute($dailyFilter['parameters']);
 
-        return ['summary' => $summary, 'daily' => $daily->fetchAll()];
+        return [
+            'summary' => [
+                'order_count' => $periodOrderCount,
+                'today_count' => $todayCount,
+                'pending_count' => $pending,
+                'revenue_cents' => $revenue,
+            ],
+            'daily' => $dailyQuery->fetchAll(),
+        ];
+    }
+
+    private function orderFilters(array $filters, ?int $ownerId, bool $trashOnly): array
+    {
+        $where = [$trashOnly ? 'o.supprime_le IS NOT NULL' : 'o.supprime_le IS NULL'];
+        $parameters = [];
+
+        if (!$trashOnly) {
+            $where[] = 'c.supprime_le IS NULL';
+            if ($ownerId !== null) {
+                $where[] = 'c.user_id = :owner_id';
+                $where[] = 'o.customer_hidden_at IS NULL';
+                $parameters[':owner_id'] = $ownerId;
+            }
+        }
+
+        if (!empty($filters['history'])) {
+            $where[] = 'o.status IN (\'terminee\', \'annulee\')';
+        }
+
+        $query = trim((string) ($filters['q'] ?? ''));
+        if ($query !== '') {
+            $where[] = '(o.reference LIKE :search_reference OR c.name LIKE :search_customer)';
+            $parameters[':search_reference'] = '%' . $query . '%';
+            $parameters[':search_customer'] = '%' . $query . '%';
+        }
+
+        if (in_array(
+            $filters['status'] ?? '',
+            ['en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee'],
+            true
+        )) {
+            $where[] = 'o.status = :status';
+            $parameters[':status'] = $filters['status'];
+        }
+
+        if (($filters['exclude_cancelled'] ?? '') === '1') {
+            $where[] = 'o.status <> \'annulee\'';
+        }
+
+        foreach (['from' => '>=', 'to' => '<'] as $key => $operator) {
+            if (!isset($filters[$key]) || $filters[$key] === '') {
+                continue;
+            }
+            $date = $filters[$key];
+            if (!is_string($date) || !$this->isIsoDate($date)) {
+                throw new \InvalidArgumentException('Période de réservation invalide.');
+            }
+
+            $placeholder = ':date_' . $key;
+            $where[] = 'date(o.ordered_at) ' . $operator . ' date(' . $placeholder . ', '
+                . ($key === 'to' ? '\'+1 day\'' : '\'0 day\'') . ')';
+            $parameters[$placeholder] = $date;
+        }
+
+        return ['where' => $where, 'parameters' => $parameters];
+    }
+
+    private function isIsoDate(string $date): bool
+    {
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date, new \DateTimeZone('UTC'));
+        $errors = \DateTimeImmutable::getLastErrors();
+
+        return $parsed !== false
+            && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+            && $parsed->format('Y-m-d') === $date;
     }
 
     private function orderLines(int $orderId): array
