@@ -25,7 +25,7 @@ final class UserRepository
     {
         $statement = $this->pdo->prepare(
             'SELECT id, display_name, email, password_hash, role, is_active,
-                    must_change_password, session_version, locale
+                    must_change_password, session_version, locale, email_verified_at
              FROM "user"
              WHERE email = :email
              LIMIT 1'
@@ -40,7 +40,7 @@ final class UserRepository
     {
         $statement = $this->pdo->prepare(
             'SELECT id, display_name, email, role, is_active,
-                    must_change_password, session_version, locale, pending_email, created_at
+                    must_change_password, session_version, locale, pending_email, created_at, email_verified_at
              FROM "user"
              WHERE id = :id
              LIMIT 1'
@@ -65,7 +65,7 @@ final class UserRepository
         return $user === false ? null : $user;
     }
 
-    public function create(string $displayName, string $email, string $passwordHash): bool
+    public function create(string $displayName, string $email, string $passwordHash, ?string $verificationTokenHash = null, ?string $verificationExpiresAt = null): bool
     {
         $transactionStarted = false;
         try {
@@ -73,14 +73,17 @@ final class UserRepository
             $transactionStarted = true;
 
             $statement = $this->pdo->prepare(
-                'INSERT INTO "user" (display_name, email, password_hash)
-                 VALUES (:display_name, :email, :password_hash)
+                'INSERT INTO "user" (display_name, email, password_hash, email_verified_at, email_verify_token_hash, email_verify_expires_at)
+                 VALUES (:display_name, :email, :password_hash, :verified_at, :token_hash, :expires_at)
                  ON CONFLICT (email) DO NOTHING'
             );
             $statement->execute([
                 ':display_name' => $displayName,
                 ':email' => $email,
                 ':password_hash' => $passwordHash,
+                ':verified_at' => $verificationTokenHash === null ? gmdate('Y-m-d H:i:s') : null,
+                ':token_hash' => $verificationTokenHash,
+                ':expires_at' => $verificationExpiresAt,
             ]);
             if ($statement->rowCount() !== 1) {
                 $this->pdo->exec('ROLLBACK');
@@ -111,6 +114,42 @@ final class UserRepository
             }
             throw $exception;
         }
+    }
+
+    public function saveEmailVerification(int $id, string $tokenHash, string $expiresAt): bool
+    {
+        $statement = $this->pdo->prepare('UPDATE "user" SET email_verify_token_hash=:hash, email_verify_expires_at=:expires WHERE id=:id AND email_verified_at IS NULL');
+        $statement->execute([':hash'=>$tokenHash, ':expires'=>$expiresAt, ':id'=>$id]);
+        return $statement->rowCount() === 1;
+    }
+
+    public function findEmailVerification(string $tokenHash): ?array
+    {
+        $statement = $this->pdo->prepare('SELECT id,email,email_verify_expires_at FROM "user" WHERE email_verify_token_hash=:hash AND email_verified_at IS NULL');
+        $statement->execute([':hash'=>$tokenHash]);
+        $row=$statement->fetch();
+        return $row === false ? null : $row;
+    }
+
+    public function confirmEmailVerification(string $tokenHash, string $now): bool
+    {
+        $statement=$this->pdo->prepare('UPDATE "user" SET email_verified_at=:now,email_verify_token_hash=NULL,email_verify_expires_at=NULL WHERE email_verify_token_hash=:hash AND email_verify_expires_at>:now AND email_verified_at IS NULL');
+        $statement->execute([':now'=>$now,':hash'=>$tokenHash]);
+        return $statement->rowCount() === 1;
+    }
+
+    public function clearEmailVerification(string $tokenHash): void
+    {
+        $statement=$this->pdo->prepare('UPDATE "user" SET email_verify_token_hash=NULL,email_verify_expires_at=NULL WHERE email_verify_token_hash=:hash');
+        $statement->execute([':hash'=>$tokenHash]);
+    }
+
+    public function findUnverifiedByEmail(string $email): ?array
+    {
+        $statement=$this->pdo->prepare('SELECT id,email FROM "user" WHERE email=:email AND email_verified_at IS NULL AND is_active=1');
+        $statement->execute([':email'=>$email]);
+        $row=$statement->fetch();
+        return $row === false ? null : $row;
     }
 
     public function updatePasswordHash(
@@ -299,6 +338,7 @@ final class UserRepository
         $statement = $this->pdo->prepare(
             'UPDATE "user"
              SET email = pending_email,
+                 email_verified_at = :verified_at,
                  pending_email = NULL,
                  email_change_token_hash = NULL,
                  email_change_expires_at = NULL
@@ -321,7 +361,7 @@ final class UserRepository
             if ($userId === false) {
                 return false;
             }
-            $statement->execute([':token_hash' => $tokenHash, ':now' => $now]);
+            $statement->execute([':token_hash' => $tokenHash, ':now' => $now, ':verified_at' => $now]);
             if ($statement->rowCount() !== 1) {
                 return false;
             }

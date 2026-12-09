@@ -21,6 +21,7 @@
         "test:profile-routes": "php tests/profile_routes_test.php",
         "test:customers-routes": "php tests/customers_routes_test.php",
         "test:password-reset": "php tests/password_reset_test.php",
+        "test:email-verification": "php tests/email_verification_test.php",
         "test:records": "php tests/records_test.php",
         "test:record-lists": "php tests/record_lists_test.php",
         "test:availability": "php tests/availability_test.php",

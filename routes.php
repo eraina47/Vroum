@@ -23,6 +23,7 @@ use Vroum\Support\HttpErrorResponder;
 
 $mailTransport = new PhpMailTransport();
 $baseUrl = (string) (getenv('VROUM_BASE_URL') ?: '');
+$authService->configureEmailVerification($mailTransport, $baseUrl);
 $profileService = new ProfileService($userRepository, $mailTransport, $baseUrl);
 $rateLimiter = new LoginRateLimiter($pdo);
 $auditLogService = $userRepository->auditLog();
@@ -69,6 +70,9 @@ $authenticatedForPasswordChange = new AuthMiddleware($userRepository, true);
 \Flight::route('POST /login', [$authController, 'login']);
 \Flight::route('GET /register', [$authController, 'showRegister']);
 \Flight::route('POST /register', [$authController, 'register']);
+\Flight::route('GET /verifier-email/@token', [$authController, 'showEmailVerification']);
+\Flight::route('POST /verifier-email/@token', [$authController, 'verifyEmail']);
+\Flight::route('POST /renvoyer-verification', [$authController, 'resendEmailVerification']);
 \Flight::route('GET /forgot-password', [$authController, 'showForgotPassword']);
 \Flight::route('POST /forgot-password', [$authController, 'requestPasswordReset']);
 \Flight::route('GET /reset-password/@token', [$authController, 'showPasswordReset']);

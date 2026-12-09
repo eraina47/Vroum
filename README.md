@@ -1,16 +1,57 @@
 # Vroum
 
-Vroum est une application de location de voitures construite avec FlightPHP et SQLite. Elle propose l'inscription, la connexion, la réinitialisation du mot de passe avec approbation par un administrateur, un catalogue public, la gestion des clients et de la flotte selon les permissions, les réservations, un tableau de bord et les paramètres de profil.
+Vroum est une application de location de voitures. Elle est faite avec FlightPHP et SQLite.
 
-Depuis `/accueil`, les utilisateurs connectés peuvent rechercher une voiture par nom. Le catalogue et les fiches `/voitures/{id}` présentent les véhicules, leurs tarifs, options et disponibilités; le catalogue propose des filtres, le tri et une pagination de 12 voitures. La création de réservation vérifie les disponibilités dans une transaction, associe le client au compte connecté et affiche une référence. Le total est calculé avec le tarif journalier copié dans la réservation et les options (GPS : 5 €/jour, conducteur supplémentaire : 10 € forfaitaires, chauffeur : 50 €/jour). Les gestionnaires peuvent décider des réservations; les actions permises dépendent du rôle. Les voitures peuvent être libérées individuellement à la clôture d'une réservation.
+Ce que l'application sait faire :
 
-Les écrans de gestion comprennent les listes, détails, formulaires de création et modification des clients, véhicules et réservations, ainsi que la corbeille et les actions de restauration/purge protégées. Le profil permet de modifier les informations du compte et le mot de passe; le changement d'adresse e-mail passe par un lien de confirmation. Le tableau de bord propose des indicateurs et un graphique avec période sélectionnable. L'administration des comptes permet de gérer les rôles et demandes de réinitialisation, et de consulter le journal d'audit.
+- s'inscrire et se connecter ;
+- demander un nouveau mot de passe (l'administrateur approuve, puis un lien est envoyé par e-mail) ;
+- voir le catalogue public ;
+- gérer les clients et les véhicules, selon le rôle ;
+- faire des réservations ;
+- voir un tableau de bord ;
+- changer son profil et son mot de passe.
 
-## Prérequis
+## Ce qu'on peut faire sur le site
 
-- PHP 8.2 ou supérieur, avec `pdo_sqlite`
+Après la connexion, on arrive sur `/accueil`. On peut y chercher une voiture par son nom. Le catalogue et les fiches `/voitures/{id}` montrent les véhicules, leurs prix, leurs options et leurs disponibilités. Le catalogue a des filtres, un tri et 12 voitures par page.
+
+Quand on crée une réservation :
+
+- le serveur vérifie que les voitures sont libres, dans une transaction ;
+- la réservation est liée au compte connecté ;
+- une référence s'affiche à la fin.
+
+Le total se calcule avec le prix par jour copié dans la réservation, plus les options :
+
+| Option | Prix |
+|---|---|
+| GPS | 5 € par jour |
+| Conducteur supplémentaire | 10 € (forfait) |
+| Chauffeur | 50 € par jour |
+
+Les gestionnaires peuvent confirmer ou refuser une réservation. Les actions possibles dépendent du rôle. On peut libérer chaque voiture quand la réservation se termine.
+
+Les écrans de gestion sont :
+
+- les listes, les détails et les formulaires (création et modification) des clients, des véhicules et des réservations ;
+- la corbeille, avec la restauration et la suppression définitive (protégées par rôle) ;
+- le profil : on peut changer son nom et son mot de passe. Pour changer d'adresse e-mail, il faut confirmer avec un lien ;
+- le tableau de bord : 3 chiffres et un graphique, avec une période au choix ;
+- l'administration des comptes : on change les rôles et on approuve les demandes de nouveau mot de passe.
+
+## Ce qui n'est pas encore fait (niveau 3, partie 1)
+
+- La vérification de l'adresse e-mail quand on s'inscrit (aujourd'hui, seul le changement d'adresse est vérifié).
+- Le journal des actions : la table `audit_log` existe et la suppression définitive y est écrite. Il manque les connexions ratées, les suppressions logiques et les changements de rôle. L'écran `/admin/journal` n'existe pas encore.
+- L'historique des changements de statut d'une réservation. Les transitions ne sont pas encore contrôlées dans le formulaire de modification.
+- Les maquettes, la note de recherche et le fil d'Ariane.
+
+## Ce qu'il faut avoir installé
+
+- PHP 8.2 ou plus, avec `pdo_sqlite`
 - Composer
-- PowerShell sous Windows
+- PowerShell (Windows) pour le script de lancement
 
 ## Installer et lancer sous Windows
 
@@ -20,21 +61,64 @@ Depuis la racine du dépôt :
 .\lancer.ps1
 ```
 
-Le script copie `.env.example` vers `.env` si nécessaire, installe les dépendances, crée/met à jour la base SQLite, puis démarre le serveur PHP à l'adresse <http://127.0.0.1:8000>. Arrêtez-le avec `Ctrl+C`.
+Le script fait ces étapes :
 
-Pour créer également les comptes et données de démonstration, définissez d'abord `VROUM_SEED_PASSWORD` dans `.env`, puis lancez :
+1. Il copie `.env.example` vers `.env` si `.env` n'existe pas.
+2. Il installe les dépendances.
+3. Il crée ou met à jour la base SQLite.
+4. Il démarre le serveur PHP sur <http://127.0.0.1:8000>.
+
+Pour arrêter le serveur, appuyer sur `Ctrl+C`.
+
+Pour créer aussi les comptes et les données de démonstration, écrire d'abord `VROUM_SEED_PASSWORD` dans `.env`, puis lancer :
 
 ```powershell
 .\lancer.ps1 -Seed
 ```
 
-Les comptes de démonstration sont `admin@example.test`, `manager@example.test` et `visitor@example.test` (administrateur, gestionnaire et visiteur). À leur création, ils utilisent tous le mot de passe défini par `VROUM_SEED_PASSWORD`. Le seed ajoute 6 catégories, 12 véhicules, 5 clients et 8 réservations (passées, en cours et futures) depuis `database/seed.sql`; les données de démonstration existantes sont mises à jour sans remplacer les comptes déjà créés.
+Les comptes de démonstration sont :
 
-Les images de véhicules se placent dans `public/images/cars/` sous la forme `{id}.png`. Une image de remplacement (`placeholder.png`) est affichée si le fichier d'un véhicule est absent.
+| Compte | Rôle |
+|---|---|
+| `admin@example.test` | administrateur |
+| `manager@example.test` | gestionnaire |
+| `visitor@example.test` | visiteur |
 
-Sans seed, créez un compte depuis la page « Créer un compte ». Une demande de réinitialisation apparaît dans l’espace administrateur; après approbation, un lien est envoyé à l’adresse du compte. Pour l’envoi, configurez le serveur SMTP, l’expéditeur et `VROUM_BASE_URL` dans `.env`.
+Ils ont tous le mot de passe écrit dans `VROUM_SEED_PASSWORD` au moment de leur création. Le seed ajoute 6 catégories, 12 véhicules, 5 clients et 8 réservations (passées, en cours et à venir). Il lit `database/seed.sql`. Si les données de démonstration existent déjà, elles sont mises à jour, mais les comptes déjà créés ne sont pas remplacés.
 
-## Commandes utiles
+## Lancer sans PowerShell
+
+Ce sont les mêmes étapes que dans `lancer.ps1`, à la main :
+
+```bash
+composer install
+php database/migrate.php
+php database/seed.php          # seulement si on veut les données de démonstration
+php -S 127.0.0.1:8000 -t public public/index.php
+```
+
+## Les images des voitures
+
+Les images vont dans `public/images/cars/` et s'appellent `{id}.png`. Si l'image d'une voiture manque, le site affiche `placeholder.png`.
+
+## Envoi des e-mails
+
+L'application envoie de vrais e-mails avec PHPMailer et un serveur SMTP. Il n'y a pas de mode simulé. Les e-mails servent pour :
+
+- le lien de nouveau mot de passe (après l'approbation de l'administrateur) ;
+- le lien de confirmation d'un changement d'adresse e-mail.
+
+Pour que l'envoi marche, il faut remplir dans `.env` : le serveur SMTP, l'adresse de l'expéditeur et `VROUM_BASE_URL`. Les liens ne sont acceptés qu'en `https`, sauf pour `localhost` et `127.0.0.1`. Si on n'a pas lancé le seed, on crée un compte avec « Créer un compte ». Une demande de nouveau mot de passe apparaît chez l'administrateur. Après son approbation, le lien est envoyé à l'adresse du compte.
+
+Règles de sécurité du lien de nouveau mot de passe :
+
+- le jeton est aléatoire et on garde seulement son empreinte (SHA-256) ;
+- il est valable 60 minutes ;
+- il ne marche qu'une seule fois ;
+- la réponse est la même que le compte existe ou non ;
+- le nombre de demandes est limité (5 par compte et par IP, puis blocage de 15 minutes).
+
+## Lancer les tests
 
 ```powershell
 composer db:migrate
@@ -53,29 +137,40 @@ composer test:trash
 composer test:dashboard
 composer test:admin-users
 composer test:profile-routes
-composer test:audit-log
 ```
 
-Ces commandes lancent les tests automatisés définis dans `composer.json`.
+Chaque commande lance un fichier de `tests/`, défini dans `composer.json`. (`composer db:migrate` n'est pas un test : elle prépare la base.)
 
-La base est créée dans `database/vroum.sqlite` à partir de `database/schema.sql`. Les données de démonstration définies dans `database/seed.sql` sont chargées par `database/seed.php`.
+La base est créée dans `database/vroum.sqlite` avec `database/schema.sql`. Les données de démonstration viennent de `database/seed.sql`, chargé par `database/seed.php`.
 
-Pour générer une base isolée contenant 100 000 réservations et mesurer les requêtes de liste avec `EXPLAIN QUERY PLAN`, lancez `php database/seed_large.php`. Le script refuse d’écraser une base existante; un chemin de base différent peut être fourni en premier argument.
+## Le modèle de données
 
-## Modèle de location
+Dans la table `product`, chaque ligne est un véhicule. Les montants `price_per_day`, `deposit_amount` et `unit_price_cents` sont en centimes. `unit_price_cents` est le prix par jour copié au moment de la réservation. Les options sont reliées aux lignes de réservation par une relation plusieurs-à-plusieurs. Le total se recalcule avec la durée et le mode de facturation des options.
 
-La table `product` représente un véhicule. Les montants `price_per_day`, `deposit_amount` et `unit_price_cents` sont stockés en centimes. Le `unit_price_cents` est le tarif journalier copié lors de la réservation. Les options sont associées aux lignes par une relation plusieurs-à-plusieurs; le total est recalculé selon la durée et le mode de facturation des options.
-
-
+```mermaid
+erDiagram
+    USER ||--o| CUSTOMER : "a une fiche"
+    USER ||--o{ AUDIT_LOG : "fait"
+    CATEGORY ||--o{ PRODUCT : "range"
+    CUSTOMER ||--o{ ORDER : "passe"
+    ORDER ||--|{ ORDER_LINE : "contient"
+    PRODUCT ||--o{ ORDER_LINE : "est louée dans"
+    ORDER_LINE ||--o{ ORDER_LINE_RENTAL_OPTION : "choisit"
+    RENTAL_OPTION ||--o{ ORDER_LINE_RENTAL_OPTION : "est choisie dans"
 
     USER {
         int id PK
+        string display_name
         string email UK
+        string password_hash
+        string role
+        string pending_email
     }
     CUSTOMER {
         int id PK
         int user_id FK
         string name
+        string supprime_le
     }
     CATEGORY {
         int id PK
@@ -98,15 +193,19 @@ La table `product` représente un véhicule. Les montants `price_per_day`, `depo
         string image_path
         string status
         string plate_number UK
+        string supprime_le
     }
     ORDER {
         int id PK
+        string reference UK
         int customer_id FK
         date pickup_date
         date return_date
         string pickup_location
         string return_location
         string status
+        int total_cents
+        string supprime_le
     }
     ORDER_LINE {
         int id PK
@@ -114,6 +213,7 @@ La table `product` représente un véhicule. Les montants `price_per_day`, `depo
         int product_id FK
         int quantity
         int unit_price_cents
+        string released_at
     }
     RENTAL_OPTION {
         int id PK
@@ -125,18 +225,38 @@ La table `product` représente un véhicule. Les montants `price_per_day`, `depo
         int order_line_id PK, FK
         int rental_option_id PK, FK
     }
+    AUDIT_LOG {
+        int id PK
+        int actor_id FK
+        string entity_type
+        int entity_id
+        string action
+        string details
+        string created_at
+    }
 ```
 
-La migration `database/migrations/20261208_vehicle_rentals.php` est appliquée par `composer db:migrate` et au lancement du projet. Elle conserve les anciens enregistrements : leur marque devient « À compléter », leur ancien nom devient le modèle, leur référence devient la plaque (à remplacer si ce n’est pas une vraie immatriculation), leur prix est repris comme prix journalier, et les catégories non reconnues sont classées en « Citadine » à revoir. Les anciennes commandes conservent leur statut converti; leurs dates sont reprises depuis `ordered_at` (retour le lendemain) et leurs lieux sont initialisés à « À définir ».
+La migration `database/migrations/20261208_vehicle_rentals.php` est lancée par `composer db:migrate` et au démarrage du projet. Elle garde les anciens enregistrements :
 
-La migration `database/migrations/20261208_reservation_pricing.php` ajoute les tarifs et modes de facturation des options, puis met à jour les déclencheurs de total pour les lignes, options et dates. Pour les nouveaux comptes, une fiche client est créée dans la même transaction que le compte.
+- leur marque devient « À compléter » ;
+- leur ancien nom devient le modèle ;
+- leur référence devient la plaque (à remplacer si ce n'est pas une vraie plaque) ;
+- leur prix devient le prix par jour ;
+- les catégories inconnues passent en « Citadine », à revoir.
 
-La migration `database/migrations/20261209_vehicle_release.php` ajoute le suivi des voitures libérées et masque les réservations terminées dans l’espace client sans les retirer de l’historique de gestion.
+Les anciennes commandes gardent leur statut converti. Leur date de départ vient de `ordered_at`, le retour est le lendemain, et les lieux sont « À définir ».
 
-## Fonctions de gestion
+La migration `database/migrations/20261208_reservation_pricing.php` ajoute les prix et les modes de facturation des options. Elle met aussi à jour les déclencheurs qui calculent le total (lignes, options et dates). Pour un nouveau compte, la fiche client est créée en même temps que le compte, dans la même transaction.
 
-- `GET /dashboard` (permission `view_dashboard`, réservée aux gestionnaires et administrateurs) : 3 indicateurs (réservations du jour, chiffre d'affaires, en attente) et un graphique. Période choisie par `?periode=7j|30j|mois` (liste blanche, `7j` par défaut). Chaque chiffre renvoie vers `/commandes` avec les mêmes filtres (`periode`, `status`, `exclure_annulees=1`) ; liste et tableau de bord partagent la même règle (`supprime_le`, client supprimé, annulées) dans `RecordRepository::applyOrderFilters`. Test : `composer test:dashboard`.
-- Profil (permission `manage_profile`) : `GET/POST /profil`, `GET/POST /profil/mot-de-passe`, `POST /profil/email`, `GET/POST /profil/email/confirmation`. Aucun champ `role` n'est accepté, l'ancien mot de passe est obligatoire, le changement d'e-mail est confirmé par lien. Test : `composer test:profile-routes`.
+La migration `database/migrations/20261209_vehicle_release.php` ajoute le suivi des voitures libérées. Elle cache les réservations terminées pour le client, mais elles restent dans l'historique de gestion.
 
-- Administration des comptes (permission `manage_accounts`) : `GET /admin/utilisateurs`, `POST /admin/utilisateurs/{id}/role`, `POST /admin/utilisateurs/{id}/reset-password`, `GET /admin/utilisateurs/{id}/reset-result`. Un administrateur ne peut pas se retirer son propre rôle ni retirer le dernier administrateur actif (garde-fou atomique dans `UserRepository::updateRoleKeepingAnAdministrator`). Test : `composer test:admin-users`.
-- Journal d'audit (permission `manage_accounts`) : `GET /admin/journal` affiche les événements paginés, filtrables par acteur, action et dates. Les événements ne contiennent ni mot de passe ni jeton. Test : `composer test:audit-log`.
+## Les pages de gestion
+
+- `GET /dashboard` (permission `view_dashboard`, pour les gestionnaires et les administrateurs) : 3 chiffres (réservations du jour, chiffre d'affaires, en attente) et un graphique. La période se choisit avec `?periode=7j|30j|mois` (`7j` par défaut, seules ces valeurs sont permises). Chaque chiffre est un lien vers `/commandes` avec les mêmes filtres (`periode`, `status`, `exclure_annulees=1`). La liste et le tableau de bord utilisent la même règle dans `RecordRepository::applyOrderFilters`. Test : `composer test:dashboard`.
+- Profil (permission `manage_profile`) : `GET/POST /profil`, `GET/POST /profil/mot-de-passe`, `POST /profil/email`, `GET/POST /profil/email/confirmation`. Aucun champ `role` n'est accepté, il faut l'ancien mot de passe, et le changement d'e-mail se confirme avec un lien. Test : `composer test:profile-routes`.
+- Administration des comptes (permission `manage_accounts`) : `GET /admin/utilisateurs`, `POST /admin/utilisateurs/{id}/role`, `POST /admin/utilisateurs/{id}/reset-password`, `GET /admin/utilisateurs/{id}/reset-result`. Un administrateur ne peut pas se retirer son propre rôle ni retirer le dernier administrateur actif (c'est vérifié dans `UserRepository::updateRoleKeepingAnAdministrator`). Test : `composer test:admin-users`.
+- Demandes de nouveau mot de passe (permission `manage_accounts`) : `GET /admin/password-reset-requests` et `POST /admin/password-reset-requests/{id}/approve`.
+
+## E-mails
+
+� l�inscription, un lien de v�rification d�adresse est envoy� et expire apr�s 24 heures. Une adresse v�rifi�e est n�cessaire pour r�server. Les comptes pr�sents lors de la migration et les comptes de d�monstration sont consid�r�s comme v�rifi�s. Le bandeau permet de renvoyer le lien; les demandes sont limit�es et re�oivent toujours une r�ponse neutre. Le changement d�adresse depuis le profil est �galement confirm� par lien. Configurez le serveur SMTP, l�exp�diteur et VROUM_BASE_URL dans .env.

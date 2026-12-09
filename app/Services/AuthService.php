@@ -13,12 +13,20 @@ final class AuthService
 
     private ?string $dummyPasswordHash = null;
     private readonly AuditLogService $audit;
+    private ?MailTransport $verificationMail = null;
+    private string $verificationBaseUrl = '';
 
     public function __construct(
         private readonly UserRepository $users,
         private readonly LoginRateLimiter $rateLimiter
     ) {
         $this->audit = $users->auditLog();
+    }
+
+    public function configureEmailVerification(MailTransport $mail, string $baseUrl): void
+    {
+        $this->verificationMail = $mail;
+        $this->verificationBaseUrl = rtrim($baseUrl, '/');
     }
 
     public function register(string $displayName, string $email, string $password): bool
@@ -35,7 +43,47 @@ final class AuthService
             return false;
         }
 
-        return $this->users->create($displayName, $email, $this->hashPassword($password));
+        $token = bin2hex(random_bytes(32));
+        $expires = gmdate('Y-m-d H:i:s', time() + 86400);
+        if (!$this->users->create($displayName, $email, $this->hashPassword($password), hash('sha256', $token), $expires)) return false;
+        $this->sendVerification($email, $token);
+        return true;
+    }
+
+    public function emailTokenState(string $token): string
+    {
+        if (preg_match('/\A[a-f0-9]{64}\z/D', $token) !== 1) return 'invalid_token';
+        $hash=hash('sha256',$token); $row=$this->users->findEmailVerification($hash);
+        if ($row === null) return 'invalid_token';
+        if (!is_string($row['email_verify_expires_at']) || $row['email_verify_expires_at'] <= gmdate('Y-m-d H:i:s')) {
+            $this->users->clearEmailVerification($hash); return 'expired_token';
+        }
+        return 'valid';
+    }
+
+    public function verifyEmail(string $token): string
+    {
+        $state=$this->emailTokenState($token);
+        if ($state !== 'valid') return $state;
+        return $this->users->confirmEmailVerification(hash('sha256',$token),gmdate('Y-m-d H:i:s')) ? 'verified' : 'invalid_token';
+    }
+
+    public function resendVerification(string $email, string $ip): void
+    {
+        $email=self::normalizeEmail($email); $keys=$this->rateLimiter->keys($email,$ip);
+        if ($this->rateLimiter->isBlocked($keys)) return;
+        $this->rateLimiter->recordFailure($keys);
+        $user=$this->users->findUnverifiedByEmail($email);
+        if ($user === null) return;
+        $token=bin2hex(random_bytes(32)); $hash=hash('sha256',$token);
+        if ($this->users->saveEmailVerification((int)$user['id'],$hash,gmdate('Y-m-d H:i:s',time()+86400))) $this->sendVerification($email,$token);
+    }
+
+    private function sendVerification(string $email, string $token): void
+    {
+        if ($this->verificationMail === null || !str_starts_with($this->verificationBaseUrl, 'https://') && !preg_match('#^http://(localhost|127\\.0\\.0\\.1)(:\\d+)?$#', $this->verificationBaseUrl)) return;
+        $link=$this->verificationBaseUrl.'/verifier-email/'.rawurlencode($token);
+        $this->verificationMail->send($email,'Vérifiez votre adresse e-mail Vroum',"Pour vérifier votre adresse dans les 24 heures, ouvrez ce lien :\n$link");
     }
 
     public function login(string $email, string $password, string $ipAddress): bool

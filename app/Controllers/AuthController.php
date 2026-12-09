@@ -63,7 +63,7 @@ final class AuthController
             return;
         }
 
-        FlashMessage::set('success', 'Votre compte a été créé.');
+        FlashMessage::set('success', 'Votre compte a été créé. Consultez votre boîte e-mail pour vérifier votre adresse avant de réserver.');
         $this->redirect('/login');
     }
 
@@ -375,6 +375,38 @@ final class AuthController
             'token' => $validToken ? $token : '',
             'validToken' => $validToken,
         ]);
+    }
+
+    public function showEmailVerification(string $token): void
+    {
+        header('Referrer-Policy: no-referrer');
+        $state = $this->auth->emailTokenState($token);
+        View::render('auth/verify_email', ['title' => 'Vérifier l’adresse e-mail', 'token' => $token, 'state' => $state]);
+    }
+
+    public function verifyEmail(string $token): void
+    {
+        header('Referrer-Policy: no-referrer');
+        if (!$this->validateCsrf()) {
+            \Flight::response()->status(400);
+            View::render('auth/verify_email', ['title' => 'Vérifier l’adresse e-mail', 'token' => $token, 'state' => 'error']);
+            return;
+        }
+        $state = $this->auth->verifyEmail($token);
+        \Flight::response()->status($state === 'verified' ? 200 : ($state === 'expired_token' ? 410 : 400));
+        View::render('auth/verify_email', ['title' => 'Vérifier l’adresse e-mail', 'token' => $token, 'state' => $state]);
+    }
+
+    public function resendEmailVerification(): void
+    {
+        if ($this->validateCsrf()) {
+            $email = $this->postString('email');
+            $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+            if (filter_var($ip, FILTER_VALIDATE_IP) === false) $ip = 'unknown';
+            $this->auth->resendVerification($email, $ip);
+        }
+        FlashMessage::set('success', 'Si cette adresse correspond à un compte non vérifié, un lien sera envoyé.');
+        $this->redirect(isset($_SESSION['user_id']) ? '/profil' : '/login?verification=1');
     }
 
     public function confirmEmailChange(): void

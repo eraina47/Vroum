@@ -107,7 +107,7 @@ function start_test_server(string $root, string $databaseFile): array
     $public = $root . DIRECTORY_SEPARATOR . 'public';
     $log = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'vroum_test_server.log';
     $server = proc_open(
-        [PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $public, $public . DIRECTORY_SEPARATOR . 'index.php'],
+        [PHP_BINARY, '-d', 'session.save_path=' . sys_get_temp_dir(), '-S', '127.0.0.1:' . $port, '-t', $public, $public . DIRECTORY_SEPARATOR . 'index.php'],
         [0 => ['pipe', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
         $pipes,
         $root,

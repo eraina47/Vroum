@@ -72,6 +72,14 @@ function migrate_database(PDO $pdo): void
     $preAddColumn('"user"', 'email_change_expires_at', 'ALTER TABLE "user" ADD COLUMN email_change_expires_at TEXT');
     $preAddColumn('"user"', 'password_reset_token_hash', 'ALTER TABLE "user" ADD COLUMN password_reset_token_hash TEXT');
     $preAddColumn('"user"', 'password_reset_expires_at', 'ALTER TABLE "user" ADD COLUMN password_reset_expires_at TEXT');
+    $userColumnsBeforeVerification = $pdo->query('PRAGMA table_info("user")')->fetchAll();
+    $hadVerificationColumn = in_array('email_verified_at', array_column($userColumnsBeforeVerification, 'name'), true);
+    $preAddColumn('"user"', 'email_verified_at', 'ALTER TABLE "user" ADD COLUMN email_verified_at TEXT');
+    $preAddColumn('"user"', 'email_verify_token_hash', 'ALTER TABLE "user" ADD COLUMN email_verify_token_hash TEXT');
+    $preAddColumn('"user"', 'email_verify_expires_at', 'ALTER TABLE "user" ADD COLUMN email_verify_expires_at TEXT');
+    if (!$hadVerificationColumn && $hasTable('"user"')) {
+        $pdo->exec('UPDATE "user" SET email_verified_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')');
+    }
     $preAddColumn('"order"', 'total_cents', 'ALTER TABLE "order" ADD COLUMN total_cents INTEGER NOT NULL DEFAULT 0');
     $preAddColumn('"order"', 'supprime_le', 'ALTER TABLE "order" ADD COLUMN supprime_le TEXT');
     $preAddColumn(
@@ -166,6 +174,9 @@ function migrate_database(PDO $pdo): void
         $passwordResetExpiry = in_array('password_reset_expires_at', $columnNames, true)
             ? 'password_reset_expires_at'
             : 'NULL';
+        $verifiedAt = in_array('email_verified_at', $columnNames, true) ? 'email_verified_at' : 'NULL';
+        $verifyToken = in_array('email_verify_token_hash', $columnNames, true) ? 'email_verify_token_hash' : 'NULL';
+        $verifyExpiry = in_array('email_verify_expires_at', $columnNames, true) ? 'email_verify_expires_at' : 'NULL';
         $createdAt = in_array('created_at', $columnNames, true)
             ? 'created_at'
             : "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
@@ -188,11 +199,14 @@ function migrate_database(PDO $pdo): void
                 email_change_expires_at TEXT,
                 password_reset_token_hash TEXT UNIQUE,
                 password_reset_expires_at TEXT,
+                email_verified_at TEXT,
+                email_verify_token_hash TEXT UNIQUE,
+                email_verify_expires_at TEXT,
                 created_at TEXT NOT NULL DEFAULT (strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\'))
             )');
             $pdo->exec(
-                'INSERT INTO "_user_new" (id,display_name,email,password_hash,role,is_active,must_change_password,session_version,locale,pending_email,email_change_token_hash,email_change_expires_at,password_reset_token_hash,password_reset_expires_at,created_at)
-                 SELECT id,display_name,email,password_hash,role,is_active,' . $mustChange . ',' . $sessionVersion . ',' . $locale . ',' . $pendingEmail . ',' . $emailTokenHash . ',' . $emailTokenExpiry . ',' . $passwordResetTokenHash . ',' . $passwordResetExpiry . ',' . $createdAt . ' FROM "user"'
+                'INSERT INTO "_user_new" (id,display_name,email,password_hash,role,is_active,must_change_password,session_version,locale,pending_email,email_change_token_hash,email_change_expires_at,password_reset_token_hash,password_reset_expires_at,email_verified_at,email_verify_token_hash,email_verify_expires_at,created_at)
+                 SELECT id,display_name,email,password_hash,role,is_active,' . $mustChange . ',' . $sessionVersion . ',' . $locale . ',' . $pendingEmail . ',' . $emailTokenHash . ',' . $emailTokenExpiry . ',' . $passwordResetTokenHash . ',' . $passwordResetExpiry . ',' . $verifiedAt . ',' . $verifyToken . ',' . $verifyExpiry . ',' . $createdAt . ' FROM "user"'
             );
             $pdo->exec('DROP TABLE "user"');
             $pdo->exec('ALTER TABLE "_user_new" RENAME TO "user"');
@@ -219,6 +233,9 @@ function migrate_database(PDO $pdo): void
         'email_change_expires_at' => 'ALTER TABLE "user" ADD COLUMN email_change_expires_at TEXT',
         'password_reset_token_hash' => 'ALTER TABLE "user" ADD COLUMN password_reset_token_hash TEXT',
         'password_reset_expires_at' => 'ALTER TABLE "user" ADD COLUMN password_reset_expires_at TEXT',
+        'email_verified_at' => 'ALTER TABLE "user" ADD COLUMN email_verified_at TEXT',
+        'email_verify_token_hash' => 'ALTER TABLE "user" ADD COLUMN email_verify_token_hash TEXT',
+        'email_verify_expires_at' => 'ALTER TABLE "user" ADD COLUMN email_verify_expires_at TEXT',
     ];
     $existingUserColumns = [];
     foreach ($userColumns as $column) {
@@ -235,6 +252,8 @@ function migrate_database(PDO $pdo): void
         ON "user"(email_change_token_hash) WHERE email_change_token_hash IS NOT NULL');
     $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_user_password_reset_token_unique
         ON "user"(password_reset_token_hash) WHERE password_reset_token_hash IS NOT NULL');
+    $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_user_email_verify_token_unique
+        ON "user"(email_verify_token_hash) WHERE email_verify_token_hash IS NOT NULL');
 }
 
 function connect_database(): PDO

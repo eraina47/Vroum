@@ -8,6 +8,9 @@ VALUES
     ('Visiteur de démonstration', 'visitor@example.test', __VROUM_SEED_PASSWORD_HASH__, 'visiteur')
 ON CONFLICT (email) DO NOTHING;
 
+UPDATE "user" SET email_verified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE email IN ('admin@example.test', 'manager@example.test', 'visitor@example.test');
+
 INSERT INTO customer (name, email, phone, address)
 SELECT 'Atelier du Centre', 'contact@atelier-centre.example.test', '0100000001', '12 rue Centrale'
 WHERE NOT EXISTS (SELECT 1 FROM customer WHERE email = 'contact@atelier-centre.example.test');
