@@ -91,5 +91,27 @@ $canViewPublicCatalog = !$isAuthenticated || $currentRole === 'visiteur';
     <?= $content ?>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    (() => {
+        const search = document.querySelector('#q, #catalog_q');
+        if (!search) return;
+
+        const savedFocus = sessionStorage.getItem('catalogSearchFocus');
+        if (savedFocus === search.id) {
+            sessionStorage.removeItem('catalogSearchFocus');
+            search.focus();
+            search.setSelectionRange(search.value.length, search.value.length);
+        }
+
+        let timer;
+        search.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                sessionStorage.setItem('catalogSearchFocus', search.id);
+                search.form.requestSubmit();
+            }, 350);
+        });
+    })();
+</script>
 </body>
 </html>
