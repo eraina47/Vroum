@@ -12,11 +12,13 @@ final class AuthService
     private const ALLOWED_ROLES = ['visiteur', 'utilisateur', 'gestionnaire', 'administrateur'];
 
     private ?string $dummyPasswordHash = null;
+    private readonly AuditLogService $audit;
 
     public function __construct(
         private readonly UserRepository $users,
         private readonly LoginRateLimiter $rateLimiter
     ) {
+        $this->audit = $users->auditLog();
     }
 
     public function register(string $displayName, string $email, string $password): bool
@@ -42,6 +44,7 @@ final class AuthService
         $keys = $this->rateLimiter->keys($email, $ipAddress);
         if ($this->rateLimiter->isBlocked($keys)) {
             password_verify($password, $this->dummyPasswordHash());
+            $this->audit->record(null, 'user', 0, 'login_failed');
             return false;
         }
 
@@ -53,6 +56,8 @@ final class AuthService
 
         if ($user === null || !$passwordMatches || (int) $user['is_active'] !== 1) {
             $this->rateLimiter->recordFailure($keys);
+            $failedUserId = $user === null ? 0 : (int) $user['id'];
+            $this->audit->record($failedUserId === 0 ? null : $failedUserId, 'user', $failedUserId, 'login_failed');
             return false;
         }
 
@@ -76,6 +81,7 @@ final class AuthService
         }
 
         Session::authenticate((int) $user['id'], (int) $user['session_version']);
+        $this->audit->record((int) $user['id'], 'user', (int) $user['id'], 'login_success');
         return true;
     }
 
@@ -91,7 +97,13 @@ final class AuthService
             return false;
         }
 
-        if (!$this->users->updatePasswordHash($userId, $this->hashPassword($newPassword), false)) {
+        if (!$this->users->updatePasswordHash(
+            $userId,
+            $this->hashPassword($newPassword),
+            false,
+            $userId,
+            'password_changed'
+        )) {
             return false;
         }
 
@@ -104,7 +116,7 @@ final class AuthService
         return true;
     }
 
-    public function resetPasswordByAdministrator(int $userId): ?string
+    public function resetPasswordByAdministrator(int $userId, ?int $actorId = null): ?string
     {
         if ($this->users->findById($userId) === null) {
             return null;
@@ -114,7 +126,9 @@ final class AuthService
         if (!$this->users->updatePasswordHash(
             $userId,
             $this->hashPassword($temporaryPassword),
-            true
+            true,
+            $actorId,
+            'password_changed'
         )) {
             return null;
         }
@@ -122,13 +136,13 @@ final class AuthService
         return $temporaryPassword;
     }
 
-    public function changeRole(int $userId, string $role): bool
+    public function changeRole(int $userId, string $role, ?int $actorId = null): bool
     {
         if (!in_array($role, self::ALLOWED_ROLES, true)) {
             return false;
         }
 
-        return $this->users->updateRoleKeepingAnAdministrator($userId, $role);
+        return $this->users->updateRoleKeepingAnAdministrator($userId, $role, $actorId);
     }
 
     public static function isValidPassword(string $password): bool

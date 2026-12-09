@@ -10,11 +10,15 @@ use RuntimeException;
 use Vroum\Support\FieldValidationException;
 use Vroum\Support\Period;
 use Vroum\Support\TrashActionRefusedException;
+use Vroum\Services\AuditLogService;
 
 final class RecordRepository
 {
-    public function __construct(private readonly PDO $pdo)
+    private readonly AuditLogService $audit;
+
+    public function __construct(private readonly PDO $pdo, ?AuditLogService $audit = null)
     {
+        $this->audit = $audit ?? new AuditLogService($pdo);
     }
 
     public function searchCatalog(array $filters, int $page, bool $includeUnavailable): array
@@ -153,6 +157,17 @@ final class RecordRepository
         int $page = 1,
         int $pageSize = 25
     ): array {
+        return $this->listRecordsPage($entity, $filters, $ownerId, $trashOnly, $page, $pageSize)['records'];
+    }
+
+    public function listRecordsPage(
+        string $entity,
+        array $filters = [],
+        ?int $ownerId = null,
+        bool $trashOnly = false,
+        int $page = 1,
+        int $pageSize = 25
+    ): array {
         $config = $this->queryConfig($entity);
         if ($entity === 'orders') {
             $where = [$trashOnly ? 'o.supprime_le IS NOT NULL' : 'o.supprime_le IS NULL'];
@@ -165,7 +180,7 @@ final class RecordRepository
                 $where[] = $config['owner'] . ' = :owner_id';
                 $parameters[':owner_id'] = $ownerId;
             }
-            $query = trim((string) ($filters['q'] ?? ''));
+            $query = trim(is_string($filters['q'] ?? null) ? $filters['q'] : '');
             if ($query !== '') {
                 $searchParts = [];
                 foreach ($config['search'] as $index => $column) {
@@ -193,17 +208,38 @@ final class RecordRepository
             $parameters[':category_id'] = (int) $filters['category'];
         }
 
-        $sort = is_string($filters['sort'] ?? null) ? $filters['sort'] : 'created_at';
-        $sortColumn = $config['sort'][$sort] ?? $config['sort']['created_at'];
-        $direction = strtolower((string) ($filters['direction'] ?? 'desc')) === 'asc' ? 'ASC' : 'DESC';
+        $defaultSort = match ($entity) {
+            'customers', 'products' => 'name',
+            'orders' => 'ordered_at',
+            default => 'created_at',
+        };
+        $sort = is_string($filters['sort'] ?? null) ? $filters['sort'] : $defaultSort;
+        $sortColumn = $config['sort'][$sort] ?? $config['sort'][$defaultSort];
+        $defaultDirection = $entity === 'orders' ? 'desc' : 'asc';
+        $directionValue = is_string($filters['direction'] ?? null)
+            ? $filters['direction']
+            : $defaultDirection;
+        $direction = strtolower($directionValue) === 'asc'
+            ? 'ASC'
+            : 'DESC';
+        $sortOrder = is_array($sortColumn)
+            ? implode(', ', array_map(static fn (string $column): string => $column . ' ' . $direction, $sortColumn))
+            : $sortColumn . ' ' . $direction;
         $page = max(1, min(100000, $page));
         $pageSize = max(1, min(100, $pageSize));
+        $count = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM ' . $config['from'] . ' WHERE ' . implode(' AND ', $where)
+        );
+        $count->execute($parameters);
+        $total = (int) $count->fetchColumn();
+        $pages = max(1, (int) ceil($total / $pageSize));
+        $page = min($page, $pages);
         $offset = ($page - 1) * $pageSize;
 
         $statement = $this->pdo->prepare(
             'SELECT ' . $config['select'] . ' FROM ' . $config['from']
             . ' WHERE ' . implode(' AND ', $where)
-            . ' ORDER BY ' . $sortColumn . ' ' . $direction . ', ' . $config['id'] . ' DESC'
+            . ' ORDER BY ' . $sortOrder . ', ' . $config['id'] . ' DESC'
             . ' LIMIT :limit OFFSET :offset'
         );
         foreach ($parameters as $key => $value) {
@@ -213,7 +249,13 @@ final class RecordRepository
         $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
         $statement->execute();
 
-        return $statement->fetchAll();
+        return [
+            'records' => $statement->fetchAll(),
+            'total' => $total,
+            'page' => $page,
+            'pages' => $pages,
+            'page_size' => $pageSize,
+        ];
     }
 
     public function catalogPage(array $filters, int $page, int $pageSize = 12): array
@@ -222,7 +264,7 @@ final class RecordRepository
         $page = max(1, min(100000, $page));
         $where = ['p.supprime_le IS NULL'];
         $parameters = [];
-        $query = trim((string) ($filters['q'] ?? ''));
+        $query = trim(is_string($filters['q'] ?? null) ? $filters['q'] : '');
         if ($query !== '') {
             $where[] = '(p.brand LIKE :search_brand OR p.model LIKE :search_model)';
             $parameters[':search_brand'] = '%' . $query . '%';
@@ -500,14 +542,22 @@ final class RecordRepository
         return $statement->fetchAll();
     }
 
-    public function setProductStatus(int $id, string $status): bool
+    public function setProductStatus(int $id, string $status, ?int $actorId = null): bool
     {
-        $statement = $this->pdo->prepare(
-            'UPDATE product SET status = :status WHERE id = :id AND supprime_le IS NULL'
-        );
-        $statement->execute([':status' => $status, ':id' => $id]);
+        $update = function () use ($id, $status, $actorId): bool {
+            $statement = $this->pdo->prepare(
+                'UPDATE product SET status = :status WHERE id = :id AND supprime_le IS NULL'
+            );
+            $statement->execute([':status' => $status, ':id' => $id]);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record($actorId, 'product', $id, 'updated');
 
-        return $statement->rowCount() === 1;
+            return true;
+        };
+
+        return $this->pdo->inTransaction() ? $update() : $this->transaction($update);
     }
 
     public function activeOrdersForProductOnDate(int $productId, string $today): array
@@ -532,19 +582,25 @@ final class RecordRepository
         return $statement->fetchAll();
     }
 
-    public function setOrderStatusById(int $id, string $status): bool
+    public function setOrderStatusById(int $id, string $status, ?int $actorId = null): bool
     {
-        $statement = $this->pdo->prepare(
-            'UPDATE "order"
-             SET status = :status, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
-             WHERE id = :id AND supprime_le IS NULL'
-        );
-        $statement->execute([':status' => $status, ':id' => $id]);
+        return $this->transaction(function () use ($id, $status, $actorId): bool {
+            $statement = $this->pdo->prepare(
+                'UPDATE "order"
+                 SET status = :status, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+                 WHERE id = :id AND supprime_le IS NULL'
+            );
+            $statement->execute([':status' => $status, ':id' => $id]);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record($actorId, 'order', $id, 'updated');
 
-        return $statement->rowCount() === 1;
+            return true;
+        });
     }
 
-    public function releaseVehicleReservations(int $productId): void
+    public function releaseVehicleReservations(int $productId, ?int $actorId = null): void
     {
         $release = $this->pdo->prepare(
             'UPDATE order_line
@@ -559,6 +615,23 @@ final class RecordRepository
         );
         $release->execute([':product_id' => $productId]);
 
+        $affectedOrders = $this->pdo->prepare(
+            'SELECT o.id
+             FROM "order" AS o
+             WHERE o.supprime_le IS NULL
+               AND o.customer_hidden_at IS NULL
+               AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
+               AND NOT EXISTS (
+                   SELECT 1 FROM order_line
+                   WHERE order_line.order_id = o.id AND order_line.released_at IS NULL
+               )
+               AND EXISTS (
+                   SELECT 1 FROM order_line
+                   WHERE order_line.order_id = o.id AND order_line.product_id = :product_id
+               )'
+        );
+        $affectedOrders->execute([':product_id' => $productId]);
+        $affectedOrderIds = array_map('intval', $affectedOrders->fetchAll(PDO::FETCH_COLUMN));
         $this->pdo->prepare(
             'UPDATE "order"
              SET customer_hidden_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\'),
@@ -578,9 +651,12 @@ final class RecordRepository
                      AND order_line.product_id = :product_id
                )'
         )->execute([':product_id' => $productId]);
+        foreach ($affectedOrderIds as $orderId) {
+            $this->audit->record($actorId, 'order', $orderId, 'updated');
+        }
     }
 
-    public function completeOrder(int $id, ?int $ownerId): bool
+    public function completeOrder(int $id, ?int $ownerId, ?int $actorId = null): bool
     {
         $transactionStarted = false;
         try {
@@ -602,6 +678,16 @@ final class RecordRepository
             );
             $releaseLines->execute([':order_id' => $id]);
 
+            $vehiclesToMarkAvailable = $this->pdo->prepare(
+                'SELECT DISTINCT product.id
+                 FROM product
+                 JOIN order_line ON order_line.product_id = product.id
+                 WHERE order_line.order_id = :order_id
+                   AND product.supprime_le IS NULL
+                   AND product.status <> \'disponible\''
+            );
+            $vehiclesToMarkAvailable->execute([':order_id' => $id]);
+            $changedVehicleIds = array_map('intval', $vehiclesToMarkAvailable->fetchAll(PDO::FETCH_COLUMN));
             $makeVehiclesAvailable = $this->pdo->prepare(
                 'UPDATE product
                  SET status = \'disponible\'
@@ -627,6 +713,10 @@ final class RecordRepository
                 throw new RuntimeException('La réservation n’a pas pu être terminée.');
             }
 
+            $this->audit->record($actorId, 'order', $id, 'updated');
+            foreach ($changedVehicleIds as $productId) {
+                $this->audit->record($actorId, 'product', $productId, 'updated');
+            }
             $this->pdo->exec('COMMIT');
             $transactionStarted = false;
 
@@ -653,59 +743,71 @@ final class RecordRepository
         }
     }
 
-    public function createCustomer(array $record, ?int $ownerId): int
+    public function createCustomer(array $record, ?int $ownerId, ?int $actorId = null): int
     {
-        $statement = $this->pdo->prepare(
-            'INSERT INTO customer (name, email, phone, address, user_id)
-             VALUES (:name, :email, :phone, :address, :user_id)'
-        );
-        $statement->execute([
-            ':name' => $record['name'],
-            ':email' => $record['email'],
-            ':phone' => $record['phone'],
-            ':address' => $record['address'],
-            ':user_id' => $ownerId,
-        ]);
+        return $this->transaction(function () use ($record, $ownerId, $actorId): int {
+            $statement = $this->pdo->prepare(
+                'INSERT INTO customer (name, email, phone, address, user_id)
+                 VALUES (:name, :email, :phone, :address, :user_id)'
+            );
+            $statement->execute([
+                ':name' => $record['name'],
+                ':email' => $record['email'],
+                ':phone' => $record['phone'],
+                ':address' => $record['address'],
+                ':user_id' => $ownerId,
+            ]);
+            $id = (int) $this->pdo->lastInsertId();
+            $this->audit->record($actorId, 'customer', $id, 'created');
 
-        return (int) $this->pdo->lastInsertId();
+            return $id;
+        });
     }
 
-    public function createProduct(array $record): int
+    public function createProduct(array $record, ?int $actorId = null): int
     {
-        $statement = $this->pdo->prepare(
-            'INSERT INTO product
-                (category_id, brand, model, year, seats, transmission, fuel, doors, luggage,
-                 air_conditioning, price_per_day, deposit_amount, image_path, status,
-                 plate_number, description)
-             VALUES
-                (:category_id, :brand, :model, :year, :seats, :transmission, :fuel, :doors, :luggage,
-                 :air_conditioning, :price_per_day, :deposit_amount, :image_path, :status,
-                 :plate_number, :description)'
-        );
-        $statement->execute([
-            ':category_id' => $record['category_id'],
-            ':brand' => $record['brand'],
-            ':model' => $record['model'],
-            ':year' => $record['year'],
-            ':seats' => $record['seats'],
-            ':transmission' => $record['transmission'],
-            ':fuel' => $record['fuel'],
-            ':doors' => $record['doors'],
-            ':luggage' => $record['luggage'],
-            ':air_conditioning' => $record['air_conditioning'],
-            ':price_per_day' => $record['price_per_day'],
-            ':deposit_amount' => $record['deposit_amount'],
-            ':image_path' => $record['image_path'],
-            ':status' => $record['status'],
-            ':plate_number' => $record['plate_number'],
-            ':description' => $record['description'],
-        ]);
+        return $this->transaction(function () use ($record, $actorId): int {
+            $statement = $this->pdo->prepare(
+                'INSERT INTO product
+                    (category_id, brand, model, year, seats, transmission, fuel, doors, luggage,
+                     air_conditioning, price_per_day, deposit_amount, image_path, status,
+                     plate_number, description)
+                 VALUES
+                    (:category_id, :brand, :model, :year, :seats, :transmission, :fuel, :doors, :luggage,
+                     :air_conditioning, :price_per_day, :deposit_amount, :image_path, :status,
+                     :plate_number, :description)'
+            );
+            $statement->execute([
+                ':category_id' => $record['category_id'],
+                ':brand' => $record['brand'],
+                ':model' => $record['model'],
+                ':year' => $record['year'],
+                ':seats' => $record['seats'],
+                ':transmission' => $record['transmission'],
+                ':fuel' => $record['fuel'],
+                ':doors' => $record['doors'],
+                ':luggage' => $record['luggage'],
+                ':air_conditioning' => $record['air_conditioning'],
+                ':price_per_day' => $record['price_per_day'],
+                ':deposit_amount' => $record['deposit_amount'],
+                ':image_path' => $record['image_path'],
+                ':status' => $record['status'],
+                ':plate_number' => $record['plate_number'],
+                ':description' => $record['description'],
+            ]);
+            $id = (int) $this->pdo->lastInsertId();
+            $this->audit->record($actorId, 'product', $id, 'created');
 
-        return (int) $this->pdo->lastInsertId();
+            return $id;
+        });
     }
 
-    public function createOrder(array $record, ?int $ownerId, callable $assertAvailable): int
-    {
+    public function createOrder(
+        array $record,
+        ?int $ownerId,
+        callable $assertAvailable,
+        ?int $actorId = null
+    ): int {
         $transactionStarted = false;
         try {
             $this->pdo->exec('BEGIN IMMEDIATE');
@@ -805,6 +907,7 @@ final class RecordRepository
                     ]);
                 }
             }
+            $this->audit->record($actorId, 'order', $orderId, 'created');
             $this->pdo->exec('COMMIT');
             $transactionStarted = false;
 
@@ -817,62 +920,74 @@ final class RecordRepository
         }
     }
 
-    public function updateCustomer(int $id, array $record, ?int $ownerId): bool
+    public function updateCustomer(int $id, array $record, ?int $ownerId, ?int $actorId = null): bool
     {
-        $statement = $this->pdo->prepare(
-            'UPDATE customer
-             SET name = :name, email = :email, phone = :phone, address = :address
-             WHERE id = :id AND supprime_le IS NULL'
-             . ($ownerId === null ? '' : ' AND user_id = :owner_id')
-        );
-        $parameters = [
-            ':name' => $record['name'],
-            ':email' => $record['email'],
-            ':phone' => $record['phone'],
-            ':address' => $record['address'],
-            ':id' => $id,
-        ];
-        if ($ownerId !== null) {
-            $parameters[':owner_id'] = $ownerId;
-        }
-        $statement->execute($parameters);
+        return $this->transaction(function () use ($id, $record, $ownerId, $actorId): bool {
+            $statement = $this->pdo->prepare(
+                'UPDATE customer
+                 SET name = :name, email = :email, phone = :phone, address = :address
+                 WHERE id = :id AND supprime_le IS NULL'
+                . ($ownerId === null ? '' : ' AND user_id = :owner_id')
+            );
+            $parameters = [
+                ':name' => $record['name'],
+                ':email' => $record['email'],
+                ':phone' => $record['phone'],
+                ':address' => $record['address'],
+                ':id' => $id,
+            ];
+            if ($ownerId !== null) {
+                $parameters[':owner_id'] = $ownerId;
+            }
+            $statement->execute($parameters);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record($actorId, 'customer', $id, 'updated');
 
-        return $statement->rowCount() === 1;
+            return true;
+        });
     }
 
-    public function updateProduct(int $id, array $record): bool
+    public function updateProduct(int $id, array $record, ?int $actorId = null): bool
     {
-        $statement = $this->pdo->prepare(
-            'UPDATE product
-             SET category_id = :category_id, brand = :brand, model = :model, year = :year,
-                 seats = :seats, transmission = :transmission, fuel = :fuel, doors = :doors,
-                 luggage = :luggage, air_conditioning = :air_conditioning,
-                 price_per_day = :price_per_day, deposit_amount = :deposit_amount,
-                 image_path = :image_path, status = :status, plate_number = :plate_number,
-                 description = :description
-             WHERE id = :id AND supprime_le IS NULL'
-        );
-        $statement->execute([
-            ':category_id' => $record['category_id'],
-            ':brand' => $record['brand'],
-            ':model' => $record['model'],
-            ':year' => $record['year'],
-            ':seats' => $record['seats'],
-            ':transmission' => $record['transmission'],
-            ':fuel' => $record['fuel'],
-            ':doors' => $record['doors'],
-            ':luggage' => $record['luggage'],
-            ':air_conditioning' => $record['air_conditioning'],
-            ':price_per_day' => $record['price_per_day'],
-            ':deposit_amount' => $record['deposit_amount'],
-            ':image_path' => $record['image_path'],
-            ':status' => $record['status'],
-            ':plate_number' => $record['plate_number'],
-            ':description' => $record['description'],
-            ':id' => $id,
-        ]);
+        return $this->transaction(function () use ($id, $record, $actorId): bool {
+            $statement = $this->pdo->prepare(
+                'UPDATE product
+                 SET category_id = :category_id, brand = :brand, model = :model, year = :year,
+                     seats = :seats, transmission = :transmission, fuel = :fuel, doors = :doors,
+                     luggage = :luggage, air_conditioning = :air_conditioning,
+                     price_per_day = :price_per_day, deposit_amount = :deposit_amount,
+                     image_path = :image_path, status = :status, plate_number = :plate_number,
+                     description = :description
+                 WHERE id = :id AND supprime_le IS NULL'
+            );
+            $statement->execute([
+                ':category_id' => $record['category_id'],
+                ':brand' => $record['brand'],
+                ':model' => $record['model'],
+                ':year' => $record['year'],
+                ':seats' => $record['seats'],
+                ':transmission' => $record['transmission'],
+                ':fuel' => $record['fuel'],
+                ':doors' => $record['doors'],
+                ':luggage' => $record['luggage'],
+                ':air_conditioning' => $record['air_conditioning'],
+                ':price_per_day' => $record['price_per_day'],
+                ':deposit_amount' => $record['deposit_amount'],
+                ':image_path' => $record['image_path'],
+                ':status' => $record['status'],
+                ':plate_number' => $record['plate_number'],
+                ':description' => $record['description'],
+                ':id' => $id,
+            ]);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record($actorId, 'product', $id, 'updated');
 
-        return $statement->rowCount() === 1;
+            return true;
+        });
     }
 
     /**
@@ -884,7 +999,7 @@ final class RecordRepository
      * @param callable(array): array{status: string, pickup_date: string, return_date: string,
      *     pickup_location: string, return_location: string} $resolve
      */
-    public function updateOrder(int $id, ?int $ownerId, callable $resolve): bool
+    public function updateOrder(int $id, ?int $ownerId, callable $resolve, ?int $actorId = null): bool
     {
         $transactionStarted = false;
         try {
@@ -927,6 +1042,7 @@ final class RecordRepository
                  WHERE id = :id'
             )->execute([':order_id' => $id, ':id' => $id]);
 
+            $this->audit->record($actorId, 'order', $id, 'updated');
             $this->pdo->exec('COMMIT');
             $transactionStarted = false;
 
@@ -939,74 +1055,91 @@ final class RecordRepository
         }
     }
 
-    public function updateOrderStatus(int $id, string $status, ?int $ownerId): bool
+    public function updateOrderStatus(int $id, string $status, ?int $ownerId, ?int $actorId = null): bool
     {
-        $statement = $this->pdo->prepare(
-            'UPDATE "order"
-             SET status = :status, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
-             WHERE id = :id AND supprime_le IS NULL'
-             . ($ownerId === null
-                ? ''
-                : ' AND EXISTS (
+        return $this->transaction(function () use ($id, $status, $ownerId, $actorId): bool {
+            $statement = $this->pdo->prepare(
+                'UPDATE "order"
+                 SET status = :status, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+                 WHERE id = :id AND supprime_le IS NULL'
+                 . ($ownerId === null
+                    ? ''
+                    : ' AND EXISTS (
+                        SELECT 1 FROM customer c
+                        WHERE c.id = "order".customer_id AND c.user_id = :owner_id
+                     )')
+            );
+            $parameters = [':status' => $status, ':id' => $id];
+            if ($ownerId !== null) {
+                $parameters[':owner_id'] = $ownerId;
+            }
+            $statement->execute($parameters);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record($actorId, 'order', $id, 'updated');
+
+            return true;
+        });
+    }
+
+    public function softDelete(string $entity, int $id, ?int $ownerId, ?int $actorId = null): bool
+    {
+        return $this->transaction(function () use ($entity, $id, $ownerId, $actorId): bool {
+            $config = $this->queryConfig($entity);
+            $where = ['id = :id', 'supprime_le IS NULL'];
+            $parameters = [':id' => $id, ':deleted_at' => gmdate('Y-m-d\TH:i:s\Z')];
+            if ($ownerId !== null && $entity === 'customers') {
+                $where[] = 'user_id = :owner_id';
+                $parameters[':owner_id'] = $ownerId;
+            }
+            if ($entity === 'orders' && $ownerId !== null) {
+                $where[] = 'EXISTS (
                     SELECT 1 FROM customer c
                     WHERE c.id = "order".customer_id AND c.user_id = :owner_id
-                 )')
-        );
-        $parameters = [':status' => $status, ':id' => $id];
-        if ($ownerId !== null) {
-            $parameters[':owner_id'] = $ownerId;
-        }
-        $statement->execute($parameters);
+                )';
+                $parameters[':owner_id'] = $ownerId;
+            }
+            $statement = $this->pdo->prepare(
+                'UPDATE ' . $config['table'] . ' SET supprime_le = :deleted_at WHERE ' . implode(' AND ', $where)
+            );
+            $statement->execute($parameters);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record($actorId, $this->auditEntityType($entity), $id, 'soft_deleted');
 
-        return $statement->rowCount() === 1;
+            return true;
+        });
     }
 
-    public function softDelete(string $entity, int $id, ?int $ownerId): bool
+    public function restore(string $entity, int $id, ?int $ownerId, ?int $actorId = null): bool
     {
-        $config = $this->queryConfig($entity);
-        $table = $config['table'];
-        $where = ['id = :id', 'supprime_le IS NULL'];
-        $parameters = [':id' => $id, ':deleted_at' => gmdate('Y-m-d\TH:i:s\Z')];
-        if ($ownerId !== null && $entity === 'customers') {
-            $where[] = 'user_id = :owner_id';
-            $parameters[':owner_id'] = $ownerId;
-        }
-        if ($entity === 'orders' && $ownerId !== null) {
-            $where[] = 'EXISTS (
-                SELECT 1 FROM customer c
-                WHERE c.id = "order".customer_id AND c.user_id = :owner_id
-            )';
-            $parameters[':owner_id'] = $ownerId;
-        }
-        $statement = $this->pdo->prepare(
-            'UPDATE ' . $table . ' SET supprime_le = :deleted_at WHERE ' . implode(' AND ', $where)
-        );
-        $statement->execute($parameters);
+        return $this->transaction(function () use ($entity, $id, $ownerId, $actorId): bool {
+            $config = $this->queryConfig($entity);
+            $where = ['id = :id', 'supprime_le IS NOT NULL'];
+            $parameters = [':id' => $id];
+            if ($ownerId !== null && $entity === 'customers') {
+                $where[] = 'user_id = :owner_id';
+                $parameters[':owner_id'] = $ownerId;
+            } elseif ($ownerId !== null && $entity === 'orders') {
+                $where[] = 'EXISTS (
+                    SELECT 1 FROM customer c
+                    WHERE c.id = "order".customer_id AND c.user_id = :owner_id
+                )';
+                $parameters[':owner_id'] = $ownerId;
+            }
+            $statement = $this->pdo->prepare(
+                'UPDATE ' . $config['table'] . ' SET supprime_le = NULL WHERE ' . implode(' AND ', $where)
+            );
+            $statement->execute($parameters);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record($actorId, $this->auditEntityType($entity), $id, 'restored');
 
-        return $statement->rowCount() === 1;
-    }
-
-    public function restore(string $entity, int $id, ?int $ownerId): bool
-    {
-        $config = $this->queryConfig($entity);
-        $where = ['id = :id', 'supprime_le IS NOT NULL'];
-        $parameters = [':id' => $id];
-        if ($ownerId !== null && $entity === 'customers') {
-            $where[] = 'user_id = :owner_id';
-            $parameters[':owner_id'] = $ownerId;
-        } elseif ($ownerId !== null && $entity === 'orders') {
-            $where[] = 'EXISTS (
-                SELECT 1 FROM customer c
-                WHERE c.id = "order".customer_id AND c.user_id = :owner_id
-            )';
-            $parameters[':owner_id'] = $ownerId;
-        }
-        $statement = $this->pdo->prepare(
-            'UPDATE ' . $config['table'] . ' SET supprime_le = NULL WHERE ' . implode(' AND ', $where)
-        );
-        $statement->execute($parameters);
-
-        return $statement->rowCount() === 1;
+            return true;
+        });
     }
 
     public function findTrashed(string $entity, int $id): ?array
@@ -1073,11 +1206,9 @@ final class RecordRepository
             $statement->execute([':id' => $id]);
             $deleted = $statement->rowCount() === 1;
             if ($deleted) {
-                $this->pdo->prepare(
-                    'INSERT INTO audit_log (actor_id, entity_type, entity_id, action)
-                     VALUES (:actor_id, :entity_type, :entity_id, \'purge\')'
-                )->execute([':actor_id' => $actorId, ':entity_type' => $entity, ':entity_id' => $id]);
+                $this->audit->record($actorId, $entity, $id, 'purge');
             }
+
             $this->pdo->commit();
 
             return $deleted;
@@ -1093,6 +1224,16 @@ final class RecordRepository
             }
             throw $exception;
         }
+    }
+
+    private function auditEntityType(string $entity): string
+    {
+        return match ($entity) {
+            'customers' => 'customer',
+            'products' => 'product',
+            'orders' => 'order',
+            default => throw new \InvalidArgumentException('Type de fiche inconnu.'),
+        };
     }
 
     /**
@@ -1176,7 +1317,7 @@ final class RecordRepository
             $where[] = 'o.status = :status';
             $parameters[':status'] = $status;
         }
-        $query = trim((string) ($filters['q'] ?? ''));
+        $query = trim(is_string($filters['q'] ?? null) ? $filters['q'] : '');
         if ($query !== '') {
             $where[] = '(o.reference LIKE :search_reference OR c.name LIKE :search_customer)';
             $parameters[':search_reference'] = '%' . $query . '%';
@@ -1187,11 +1328,13 @@ final class RecordRepository
         }
         $period = Period::forList($filters['periode'] ?? null);
         if ($period !== null) {
-            $where[] = 'date(o.ordered_at) BETWEEN :period_from AND :period_to';
-            $parameters[':period_from'] = $period->from;
-            $parameters[':period_to'] = $period->to;
+            $where[] = 'o.ordered_at >= :period_from AND o.ordered_at < :period_to';
+            $parameters[':period_from'] = $period->from . 'T00:00:00Z';
+            $parameters[':period_to'] = (new \DateTimeImmutable($period->to, new \DateTimeZone('UTC')))
+                ->modify('+1 day')
+                ->format('Y-m-d\T00:00:00\Z');
         }
-        foreach (['from' => '>=', 'to' => '<='] as $key => $operator) {
+        foreach (['from', 'to'] as $key) {
             $date = $filters[$key] ?? '';
             if ($date === '') {
                 continue;
@@ -1199,9 +1342,15 @@ final class RecordRepository
             if (!is_string($date) || !$this->isIsoDate($date)) {
                 throw new \InvalidArgumentException('Période de réservation invalide.');
             }
-            $placeholder = ':date_' . $key;
-            $where[] = 'date(o.ordered_at) ' . $operator . ' ' . $placeholder;
-            $parameters[$placeholder] = $date;
+            if ($key === 'from') {
+                $where[] = 'o.ordered_at >= :date_from';
+                $parameters[':date_from'] = $date . 'T00:00:00Z';
+            } else {
+                $where[] = 'o.ordered_at < :date_to';
+                $parameters[':date_to'] = (new \DateTimeImmutable($date, new \DateTimeZone('UTC')))
+                    ->modify('+1 day')
+                    ->format('Y-m-d\T00:00:00\Z');
+            }
         }
     }
     private function isIsoDate(string $date): bool
@@ -1257,7 +1406,14 @@ final class RecordRepository
                 'from' => 'customer c',
                 'select' => 'c.id, c.name, c.email, c.phone, c.address, c.created_at, c.user_id, c.supprime_le',
                 'search' => ['c.name', 'COALESCE(c.email, \'\')', 'COALESCE(c.phone, \'\')'],
-                'sort' => ['id' => 'c.id', 'name' => 'c.name', 'created_at' => 'c.created_at'],
+                'sort' => [
+                    'id' => 'c.id',
+                    'name' => 'c.name COLLATE NOCASE',
+                    'email' => 'c.email COLLATE NOCASE',
+                    'phone' => 'c.phone COLLATE NOCASE',
+                    'address' => 'c.address COLLATE NOCASE',
+                    'created_at' => 'c.created_at',
+                ],
             ],
             'products' => [
                 'table' => 'product',
@@ -1271,9 +1427,11 @@ final class RecordRepository
                 'search' => ['p.brand', 'p.model', 'p.plate_number', 'COALESCE(p.description, \'\')', 'cat.name'],
                 'sort' => [
                     'id' => 'p.id',
-                    'name' => 'p.model',
+                    'name' => ['p.brand COLLATE NOCASE', 'p.model COLLATE NOCASE'],
+                    'category' => 'cat.name COLLATE NOCASE',
                     'plate_number' => 'p.plate_number',
                     'price_per_day' => 'p.price_per_day',
+                    'status' => 'p.status',
                     'created_at' => 'p.created_at',
                 ],
             ],
@@ -1290,10 +1448,11 @@ final class RecordRepository
                 'sort' => [
                     'id' => 'o.id',
                     'reference' => 'o.reference',
+                    'customer_name' => 'c.name COLLATE NOCASE',
                     'status' => 'o.status',
                     'ordered_at' => 'o.ordered_at',
                     'total_cents' => 'o.total_cents',
-                    'created_at' => 'o.created_at',
+                    'created_at' => 'o.ordered_at',
                 ],
             ],
         ];

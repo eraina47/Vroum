@@ -4,7 +4,7 @@ Vroum est une application de location de voitures construite avec FlightPHP et S
 
 Depuis `/accueil`, les utilisateurs connectés peuvent rechercher une voiture par nom. Le catalogue et les fiches `/voitures/{id}` présentent les véhicules, leurs tarifs, options et disponibilités; le catalogue propose des filtres, le tri et une pagination de 12 voitures. La création de réservation vérifie les disponibilités dans une transaction, associe le client au compte connecté et affiche une référence. Le total est calculé avec le tarif journalier copié dans la réservation et les options (GPS : 5 €/jour, conducteur supplémentaire : 10 € forfaitaires, chauffeur : 50 €/jour). Les gestionnaires peuvent décider des réservations; les actions permises dépendent du rôle. Les voitures peuvent être libérées individuellement à la clôture d'une réservation.
 
-Les écrans de gestion comprennent les listes, détails, formulaires de création et modification des clients, véhicules et réservations, ainsi que la corbeille et les actions de restauration/purge protégées. Le profil permet de modifier les informations du compte et le mot de passe; le changement d'adresse e-mail passe par un lien de confirmation. Le tableau de bord propose des indicateurs et un graphique avec période sélectionnable. L'administration des comptes permet de gérer les rôles et demandes de réinitialisation.
+Les écrans de gestion comprennent les listes, détails, formulaires de création et modification des clients, véhicules et réservations, ainsi que la corbeille et les actions de restauration/purge protégées. Le profil permet de modifier les informations du compte et le mot de passe; le changement d'adresse e-mail passe par un lien de confirmation. Le tableau de bord propose des indicateurs et un graphique avec période sélectionnable. L'administration des comptes permet de gérer les rôles et demandes de réinitialisation, et de consulter le journal d'audit.
 
 ## Prérequis
 
@@ -53,11 +53,14 @@ composer test:trash
 composer test:dashboard
 composer test:admin-users
 composer test:profile-routes
+composer test:audit-log
 ```
 
 Ces commandes lancent les tests automatisés définis dans `composer.json`.
 
 La base est créée dans `database/vroum.sqlite` à partir de `database/schema.sql`. Les données de démonstration définies dans `database/seed.sql` sont chargées par `database/seed.php`.
+
+Pour générer une base isolée contenant 100 000 réservations et mesurer les requêtes de liste avec `EXPLAIN QUERY PLAN`, lancez `php database/seed_large.php`. Le script refuse d’écraser une base existante; un chemin de base différent peut être fourni en premier argument.
 
 ## Modèle de location
 
@@ -136,3 +139,4 @@ La migration `database/migrations/20261209_vehicle_release.php` ajoute le suivi 
 - Profil (permission `manage_profile`) : `GET/POST /profil`, `GET/POST /profil/mot-de-passe`, `POST /profil/email`, `GET/POST /profil/email/confirmation`. Aucun champ `role` n'est accepté, l'ancien mot de passe est obligatoire, le changement d'e-mail est confirmé par lien. Test : `composer test:profile-routes`.
 
 - Administration des comptes (permission `manage_accounts`) : `GET /admin/utilisateurs`, `POST /admin/utilisateurs/{id}/role`, `POST /admin/utilisateurs/{id}/reset-password`, `GET /admin/utilisateurs/{id}/reset-result`. Un administrateur ne peut pas se retirer son propre rôle ni retirer le dernier administrateur actif (garde-fou atomique dans `UserRepository::updateRoleKeepingAnAdministrator`). Test : `composer test:admin-users`.
+- Journal d'audit (permission `manage_accounts`) : `GET /admin/journal` affiche les événements paginés, filtrables par acteur, action et dates. Les événements ne contiennent ni mot de passe ni jeton. Test : `composer test:audit-log`.

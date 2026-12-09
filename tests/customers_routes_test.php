@@ -199,8 +199,27 @@ try {
     $manager = new Browser($baseUrl);
     $manager->login('manager@test.example', $password);
 
+    $listFixture = $pdo->prepare(
+        'INSERT INTO customer (name, email, phone, address) VALUES (:name, :email, \'\', \'\')'
+    );
+    for ($index = 1; $index <= 26; $index++) {
+        $listFixture->execute([
+            ':name' => sprintf('ZZ Pagination %02d', $index),
+            ':email' => sprintf('pagination-%02d@example.test', $index),
+        ]);
+    }
     $response = $manager->request('GET', '/clients');
     check($response['status'] === 200 && str_contains($response['body'], 'Client Alpha'), 'GET /clients affiche la liste');
+    check(
+        str_contains($response['body'], 'aria-label="Pagination"')
+        && str_contains($response['body'], 'Suivant'),
+        'la pagination est visible lorsque plusieurs pages existent'
+    );
+    check(
+        str_contains($response['body'], 'method="get"')
+        && str_contains($response['body'], 'Filtrer'),
+        'les filtres restent utilisables comme formulaire GET sans JavaScript'
+    );
     check(str_contains($response['body'], 'href="/clients"'), 'le lien Clients est visible dans le menu');
 
     $token = $manager->csrf('/clients/new');
@@ -225,6 +244,19 @@ try {
     $response = $manager->request('GET', '/clients/' . $createdId);
     check($response['status'] === 200 && str_contains($response['body'], 'Garage Rakoto'), 'GET /clients/{id} affiche le détail');
     check(str_contains($response['body'], 'créé avec succès'), 'le message de succès est affiché');
+
+    $returnUrl = '/clients?q=Rakoto&sort=name&direction=asc&page=1';
+    $encodedReturnUrl = rawurlencode($returnUrl);
+    $response = $manager->request('GET', '/clients?q=Rakoto&sort=name&direction=asc&page=1');
+    check(
+        str_contains($response['body'], 'href="/clients/' . $createdId . '?return=' . $encodedReturnUrl . '"'),
+        'le lien de détail conserve recherche, tri et pagination'
+    );
+    $response = $manager->request('GET', '/clients/' . $createdId . '?return=' . $encodedReturnUrl);
+    check(
+        str_contains($response['body'], 'href="/clients?q=Rakoto&amp;sort=name&amp;direction=asc&amp;page=1"'),
+        'le bouton de retour restaure les paramètres de la liste'
+    );
 
     $owner = $pdo->query('SELECT user_id FROM customer WHERE id = ' . $createdId)->fetchColumn();
     check($owner === null, 'la fiche créée par un gestionnaire n’est pas rattachée à son compte');

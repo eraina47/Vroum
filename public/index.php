@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Vroum\Repositories\UserRepository;
+use Vroum\Services\AuditLogService;
 use Vroum\Services\AuthService;
 use Vroum\Services\LoginRateLimiter;
 use Vroum\Support\Session;
@@ -35,7 +36,8 @@ load_project_environment();
 Session::start();
 
 $pdo = open_database_connection();
-$userRepository = new UserRepository($pdo);
+$auditLogService = new AuditLogService($pdo);
+$userRepository = new UserRepository($pdo, $auditLogService);
 $authService = new AuthService($userRepository, new LoginRateLimiter($pdo));
 
 require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'routes.php';

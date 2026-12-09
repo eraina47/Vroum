@@ -5,11 +5,20 @@ declare(strict_types=1);
 namespace Vroum\Repositories;
 
 use PDO;
+use Vroum\Services\AuditLogService;
 
 final class UserRepository
 {
-    public function __construct(private readonly PDO $pdo)
+    private readonly AuditLogService $audit;
+
+    public function __construct(private readonly PDO $pdo, ?AuditLogService $audit = null)
     {
+        $this->audit = $audit ?? new AuditLogService($pdo);
+    }
+
+    public function auditLog(): AuditLogService
+    {
+        return $this->audit;
     }
 
     public function findByEmail(string $email): ?array
@@ -89,6 +98,8 @@ final class UserRepository
                 ':email' => $email,
                 ':user_id' => $userId,
             ]);
+            $this->audit->record($userId, 'user', $userId, 'created');
+            $this->audit->record($userId, 'customer', (int) $this->pdo->lastInsertId(), 'created');
 
             $this->pdo->exec('COMMIT');
             $transactionStarted = false;
@@ -102,22 +113,35 @@ final class UserRepository
         }
     }
 
-    public function updatePasswordHash(int $id, string $passwordHash, bool $mustChange): bool
-    {
-        $statement = $this->pdo->prepare(
-            'UPDATE "user"
-             SET password_hash = :password_hash,
-                 must_change_password = :must_change_password,
-                 session_version = session_version + 1
-             WHERE id = :id'
-        );
-        $statement->execute([
-            ':password_hash' => $passwordHash,
-            ':must_change_password' => $mustChange ? 1 : 0,
-            ':id' => $id,
-        ]);
+    public function updatePasswordHash(
+        int $id,
+        string $passwordHash,
+        bool $mustChange,
+        ?int $actorId = null,
+        ?string $auditAction = null
+    ): bool {
+        return $this->inTransaction(function () use ($id, $passwordHash, $mustChange, $actorId, $auditAction): bool {
+            $statement = $this->pdo->prepare(
+                'UPDATE "user"
+                 SET password_hash = :password_hash,
+                     must_change_password = :must_change_password,
+                     session_version = session_version + 1
+                 WHERE id = :id'
+            );
+            $statement->execute([
+                ':password_hash' => $passwordHash,
+                ':must_change_password' => $mustChange ? 1 : 0,
+                ':id' => $id,
+            ]);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            if ($auditAction !== null) {
+                $this->audit->record($actorId, 'user', $id, $auditAction);
+            }
 
-        return $statement->rowCount() === 1;
+            return true;
+        });
     }
 
     public function updateRole(int $id, string $role): bool
@@ -138,46 +162,71 @@ final class UserRepository
      * « administrateur » n'est possible que s'il en reste un autre, actif. La condition est dans
      * la requête elle-même (atomique, pas de course entre deux administrateurs).
      */
-    public function updateRoleKeepingAnAdministrator(int $id, string $role): bool
+    public function updateRoleKeepingAnAdministrator(int $id, string $role, ?int $actorId = null): bool
     {
-        $statement = $this->pdo->prepare(
-            'UPDATE "user" SET role = :role
-             WHERE id = :id
-               AND (
-                   role <> \'administrateur\'
-                   OR :new_role = \'administrateur\'
-                   OR EXISTS (
-                       SELECT 1 FROM "user" AS other
-                       WHERE other.id <> :other_id
-                         AND other.role = \'administrateur\'
-                         AND other.is_active = 1
-                   )
-               )'
-        );
-        $statement->execute([
-            ':role' => $role,
-            ':id' => $id,
-            ':new_role' => $role,
-            ':other_id' => $id,
-        ]);
+        return $this->inTransaction(function () use ($id, $role, $actorId): bool {
+            $currentRoleQuery = $this->pdo->prepare('SELECT role FROM "user" WHERE id = :id');
+            $currentRoleQuery->execute([':id' => $id]);
+            $currentRole = $currentRoleQuery->fetchColumn();
+            if ($currentRole === false) {
+                return false;
+            }
+            if ($currentRole === $role) {
+                return true;
+            }
 
-        return $statement->rowCount() === 1;
+            $statement = $this->pdo->prepare(
+                'UPDATE "user" SET role = :role
+                 WHERE id = :id
+                   AND (
+                       role <> \'administrateur\'
+                       OR :new_role = \'administrateur\'
+                       OR EXISTS (
+                           SELECT 1 FROM "user" AS other
+                           WHERE other.id <> :other_id
+                             AND other.role = \'administrateur\'
+                             AND other.is_active = 1
+                       )
+                   )'
+            );
+            $statement->execute([
+                ':role' => $role,
+                ':id' => $id,
+                ':new_role' => $role,
+                ':other_id' => $id,
+            ]);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record($actorId, 'user', $id, 'role_changed', [
+                'role_from' => (string) $currentRole,
+                'role_to' => $role,
+            ]);
+
+            return true;
+        });
     }
 
     public function updateProfile(int $id, string $displayName, string $locale): bool
     {
-        $statement = $this->pdo->prepare(
-            'UPDATE "user"
-             SET display_name = :display_name, locale = :locale
-             WHERE id = :id'
-        );
-        $statement->execute([
-            ':display_name' => $displayName,
-            ':locale' => $locale,
-            ':id' => $id,
-        ]);
+        return $this->inTransaction(function () use ($id, $displayName, $locale): bool {
+            $statement = $this->pdo->prepare(
+                'UPDATE "user"
+                 SET display_name = :display_name, locale = :locale
+                 WHERE id = :id'
+            );
+            $statement->execute([
+                ':display_name' => $displayName,
+                ':locale' => $locale,
+                ':id' => $id,
+            ]);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record($id, 'user', $id, 'updated');
 
-        return $statement->rowCount() === 1;
+            return true;
+        });
     }
 
     public function emailIsInUseByAnotherUser(int $id, string $email): bool
@@ -262,9 +311,24 @@ final class UserRepository
                           OR other.pending_email = "user".pending_email)
                )'
         );
-        $statement->execute([':token_hash' => $tokenHash, ':now' => $now]);
+        return $this->inTransaction(function () use ($statement, $tokenHash, $now): bool {
+            $userIdQuery = $this->pdo->prepare(
+                'SELECT id FROM "user"
+                 WHERE email_change_token_hash = :token_hash AND email_change_expires_at > :now'
+            );
+            $userIdQuery->execute([':token_hash' => $tokenHash, ':now' => $now]);
+            $userId = $userIdQuery->fetchColumn();
+            if ($userId === false) {
+                return false;
+            }
+            $statement->execute([':token_hash' => $tokenHash, ':now' => $now]);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record((int) $userId, 'user', (int) $userId, 'updated');
 
-        return $statement->rowCount() === 1;
+            return true;
+        });
     }
 
     public function cancelPendingEmailChange(int $id, string $tokenHash): bool
@@ -339,13 +403,29 @@ final class UserRepository
                AND password_reset_expires_at > :now
                AND is_active = 1'
         );
-        $statement->execute([
-            ':password_hash' => $passwordHash,
-            ':token_hash' => $tokenHash,
-            ':now' => $now,
-        ]);
+        return $this->inTransaction(function () use ($statement, $passwordHash, $tokenHash, $now): bool {
+            $userIdQuery = $this->pdo->prepare(
+                'SELECT id FROM "user"
+                 WHERE password_reset_token_hash = :token_hash AND password_reset_expires_at > :now
+                   AND is_active = 1'
+            );
+            $userIdQuery->execute([':token_hash' => $tokenHash, ':now' => $now]);
+            $userId = $userIdQuery->fetchColumn();
+            if ($userId === false) {
+                return false;
+            }
+            $statement->execute([
+                ':password_hash' => $passwordHash,
+                ':token_hash' => $tokenHash,
+                ':now' => $now,
+            ]);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record(null, 'user', (int) $userId, 'password_changed');
 
-        return $statement->rowCount() === 1;
+            return true;
+        });
     }
 
     public function cancelPasswordResetByToken(string $tokenHash): bool
@@ -371,5 +451,21 @@ final class UserRepository
         $statement->execute();
 
         return $statement->fetchAll();
+    }
+
+    private function inTransaction(callable $callback): mixed
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $result = $callback();
+            $this->pdo->commit();
+
+            return $result;
+        } catch (\Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 }

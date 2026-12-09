@@ -501,7 +501,7 @@ final class AuthController
             $this->renderAdminUsers('Vous ne pouvez pas retirer votre propre rôle d’administrateur.');
             return;
         }
-        if (!$this->auth->changeRole((int) $userId, $role)) {
+        if (!$this->auth->changeRole((int) $userId, $role, $currentUserId)) {
             $target = $this->users->findById((int) $userId);
             \Flight::response()->status($target === null ? 404 : 422);
             $this->renderAdminUsers(match (true) {
@@ -532,7 +532,10 @@ final class AuthController
             return;
         }
 
-        $temporaryPassword = $this->auth->resetPasswordByAdministrator((int) $userId);
+        $temporaryPassword = $this->auth->resetPasswordByAdministrator(
+            (int) $userId,
+            (int) $_SESSION['current_user']['id']
+        );
         if ($temporaryPassword === null) {
             \Flight::response()->status(404);
             $this->renderAdminUsers('Compte introuvable.');
