@@ -46,6 +46,7 @@ $authController = new AuthController(
 $availability = new AvailabilityService($pdo);
 $records = new RecordService(new RecordRepository($pdo), $availability);
 $catalogController = new CatalogController($records, $availability);
+$customerController = new CustomerController($records);
 $productController = new ProductController($records);
 $customerController = new CustomerController($records);
 $orderController = new OrderController($records);
@@ -114,6 +115,31 @@ $authenticated = new AuthMiddleware($userRepository);
         $recordController->create('products');
     });
 }, [$authenticated, new RoleMiddleware('products.create')]);
+\Flight::group('/clients', static function () use ($customerController): void {
+    \Flight::route('GET /', [$customerController, 'index']);
+    \Flight::route('GET /@id:[0-9]+', [$customerController, 'show']);
+}, [$authenticated, new RoleMiddleware('customers.view')]);
+\Flight::group('/clients', static function () use ($recordController): void {
+    \Flight::route('GET /new', static function () use ($recordController): void {
+        $recordController->createForm('customers');
+    });
+    \Flight::route('POST /', static function () use ($recordController): void {
+        $recordController->create('customers');
+    });
+}, [$authenticated, new RoleMiddleware('customers.create')]);
+\Flight::group('/clients', static function () use ($recordController): void {
+    \Flight::route('GET /@id:[0-9]+/edit', static function (string $id) use ($recordController): void {
+        $recordController->editForm('customers', $id);
+    });
+    \Flight::route('POST /@id:[0-9]+', static function (string $id) use ($recordController): void {
+        $recordController->update('customers', $id);
+    });
+}, [$authenticated, new RoleMiddleware('customers.modify')]);
+\Flight::group('/clients', static function () use ($recordController): void {
+    \Flight::route('POST /@id:[0-9]+/delete', static function (string $id) use ($recordController): void {
+        $recordController->delete('customers', $id);
+    });
+}, [$authenticated, new RoleMiddleware('customers.delete')]);
 \Flight::group('/voitures', static function () use ($productController): void {
     \Flight::route('GET /@id:[0-9]+', [$productController, 'vehicleDetail']);
 }, [new RoleMiddleware('products.view', true, true)]);
