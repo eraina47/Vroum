@@ -176,15 +176,6 @@ final class OrderController
 
     public function dashboard(): void
     {
-<<<<<<< HEAD
-        // Période validée par liste blanche (7j, 30j, mois) ; toute autre valeur => 7j.
-        $period = Period::forDashboard($_GET['periode'] ?? null);
-
-        View::render('records/dashboard', [
-            'title' => 'Tableau de bord',
-            'period' => $period,
-            'dashboard' => $this->records->dashboard($_SESSION['current_user'] ?? null, $period),
-=======
         $user = $_SESSION['current_user'] ?? null;
         $role = is_array($user) ? ($user['role'] ?? null) : null;
         if (!Permissions::allows($role, 'view_dashboard')) {
@@ -192,17 +183,11 @@ final class OrderController
             return;
         }
 
-        $period = $_GET['period'] ?? '7_days';
-        if (!is_string($period) || !in_array($period, ['7_days', '30_days', 'current_month'], true)) {
-            \Flight::response()->status(400);
-            View::render('errors/400', ['title' => 'Période invalide']);
-            return;
-        }
-
+        $period = Period::forDashboard($_GET['periode'] ?? null);
         View::render('records/dashboard', [
             'title' => 'Tableau de bord',
+            'period' => $period,
             'dashboard' => $this->records->dashboard($user, $period),
->>>>>>> 6585b8a783a51169fc6947716e6d00ff19d397bb
         ]);
     }
 

@@ -63,15 +63,7 @@ La base est créée dans `database/vroum.sqlite` à partir de `database/schema.s
 
 La table `product` représente un véhicule. Les montants `price_per_day`, `deposit_amount` et `unit_price_cents` sont stockés en centimes. Le `unit_price_cents` est le tarif journalier copié lors de la réservation. Les options sont associées aux lignes par une relation plusieurs-à-plusieurs; le total est recalculé selon la durée et le mode de facturation des options.
 
-```mermaid
-erDiagram
-    USER ||--o{ CUSTOMER : owns
-    CUSTOMER ||--o{ ORDER : books
-    CATEGORY ||--o{ PRODUCT : classifies
-    ORDER ||--|{ ORDER_LINE : contains
-    PRODUCT ||--o{ ORDER_LINE : reserved_as
-    ORDER_LINE ||--o{ ORDER_LINE_RENTAL_OPTION : selects
-    RENTAL_OPTION ||--o{ ORDER_LINE_RENTAL_OPTION : included
+
 
     USER {
         int id PK
