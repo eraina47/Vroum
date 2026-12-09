@@ -26,7 +26,7 @@ function load_project_environment(): void
 function open_database_connection(): PDO
 {
     load_project_environment();
-    $databasePath = __DIR__ . DIRECTORY_SEPARATOR . 'vroum.sqlite';
+    $databasePath = (string) (getenv('VROUM_DB_PATH') ?: __DIR__ . DIRECTORY_SEPARATOR . 'vroum.sqlite');
     $pdo = new PDO('sqlite:' . $databasePath);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);

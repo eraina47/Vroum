@@ -544,7 +544,7 @@ final class RecordRepository
         }
     }
 
-    public function createCustomer(array $record, int $ownerId): int
+    public function createCustomer(array $record, ?int $ownerId): int
     {
         $statement = $this->pdo->prepare(
             'INSERT INTO customer (name, email, phone, address, user_id)

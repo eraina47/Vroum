@@ -36,6 +36,9 @@ $canViewPublicCatalog = !$isAuthenticated || $currentRole === 'visiteur';
                 <?php if (\Vroum\Support\Permissions::allows($currentRole, 'products.manage')): ?>
                     <a class="nav-link" href="/produits">Véhicules</a>
                 <?php endif; ?>
+                <?php if (\Vroum\Support\Permissions::allows($currentRole, 'customers.view')): ?>
+                    <a class="nav-link" href="/clients">Clients</a>
+                <?php endif; ?>
                 <?php if (\Vroum\Support\Permissions::allows($currentRole, 'orders.view')): ?>
                     <a class="nav-link" href="/commandes">
                         <?= \Vroum\Support\Permissions::canAccessAllRecords($currentRole) ? 'Réservations' : 'Mes réservations' ?>

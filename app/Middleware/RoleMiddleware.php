@@ -25,6 +25,9 @@ final class RoleMiddleware
         }
         if (!Permissions::allows($role, $this->permission)) {
             HttpErrorResponder::forbidden();
+            // Arrête la requête : sans cela, le contrôleur s'exécuterait derrière la page 403.
+            http_response_code(403);
+            exit;
         }
     }
 }

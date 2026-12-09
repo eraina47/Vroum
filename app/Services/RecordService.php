@@ -140,7 +140,9 @@ final class RecordService
         return match ($entity) {
             'customers' => $this->records->createCustomer(
                 $this->customerData($input),
-                $this->requiredUserId($user)
+                Permissions::canAccessAllRecords($user['role'] ?? null)
+                    ? null
+                    : $this->requiredUserId($user)
             ),
             'products' => $this->records->createProduct($this->productData($input)),
             'orders' => $this->records->createOrder(
