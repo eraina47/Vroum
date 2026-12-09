@@ -74,20 +74,20 @@ final class RecordService
      * Rend un véhicule disponible ou indisponible pour les clients.
      * Retourne un message d'erreur, ou null si tout s'est bien passé.
      */
-    public function setVehicleAvailability(int $id, bool $available): ?string
+    public function setVehicleAvailability(int $id, bool $available, ?array $user = null): ?string
     {
         if ($this->records->vehicleDetail($id) === null) {
             return 'Véhicule introuvable.';
         }
         if (!$available) {
-            $this->records->setProductStatus($id, 'hors_service');
+            $this->records->setProductStatus($id, 'hors_service', $this->actorId($user));
 
             return null;
         }
 
-        $this->records->transaction(function () use ($id): void {
-            $this->records->setProductStatus($id, 'disponible');
-            $this->records->releaseVehicleReservations($id);
+        $this->records->transaction(function () use ($id, $user): void {
+            $this->records->setProductStatus($id, 'disponible', $this->actorId($user));
+            $this->records->releaseVehicleReservations($id, $this->actorId($user));
         });
 
         return null;
@@ -131,9 +131,10 @@ final class RecordService
                 $this->customerData($input),
                 Permissions::canAccessAllRecords($user['role'] ?? null)
                     ? null
-                    : $this->requiredUserId($user)
+                    : $this->requiredUserId($user),
+                $this->actorId($user)
             ),
-            'products' => $this->records->createProduct($this->productData($input)),
+            'products' => $this->records->createProduct($this->productData($input), $this->actorId($user)),
             'orders' => $this->records->createOrder(
                 $this->orderData($input, $user),
                 $this->ownerId($user),
@@ -144,7 +145,8 @@ final class RecordService
                             "Cette voiture n'est plus disponible sur ces dates"
                         );
                     }
-                }
+                },
+                $this->actorId($user)
             ),
             default => throw new InvalidArgumentException('Type de fiche inconnu.'),
         };
@@ -160,9 +162,14 @@ final class RecordService
             'customers' => $this->records->updateCustomer(
                 $id,
                 $this->customerData($input),
-                $this->ownerId($user)
+                $this->ownerId($user),
+                $this->actorId($user)
             ),
-            'products' => $this->records->updateProduct($id, $this->productData($input, $id)),
+            'products' => $this->records->updateProduct(
+                $id,
+                $this->productData($input, $id),
+                $this->actorId($user)
+            ),
             'orders' => $this->updateOrder($id, $input, $user),
             default => throw new InvalidArgumentException('Type de fiche inconnu.'),
         };
@@ -284,7 +291,8 @@ final class RecordService
                     'pickup_location' => $pickupLocation,
                     'return_location' => $returnLocation,
                 ];
-            }
+            },
+            $this->actorId($user)
         );
     }
 
@@ -302,13 +310,13 @@ final class RecordService
     public function softDelete(string $entity, int $id, ?array $user): bool
     {
         return $this->find($entity, $id, $user) !== null
-            && $this->records->softDelete($entity, $id, $this->ownerId($user));
+            && $this->records->softDelete($entity, $id, $this->ownerId($user), $this->actorId($user));
     }
 
     public function finishOrder(int $id, ?array $user): bool
     {
         return Permissions::allows($user['role'] ?? null, 'orders.modify')
-            && $this->records->completeOrder($id, $this->ownerId($user));
+            && $this->records->completeOrder($id, $this->ownerId($user), $this->actorId($user));
     }
 
     public function restore(string $entity, int $id, ?array $user): bool
@@ -319,7 +327,7 @@ final class RecordService
             );
         }
 
-        return $this->records->restore($entity, $id, $this->ownerId($user));
+        return $this->records->restore($entity, $id, $this->ownerId($user), $this->actorId($user));
     }
 
     /**
@@ -801,11 +809,17 @@ final class RecordService
         if ($user === null) {
             return null;
         }
+
         if (Permissions::canAccessAllRecords($user['role'] ?? null)) {
             return null;
         }
 
         return $this->requiredUserId($user);
+    }
+
+    private function actorId(?array $user): ?int
+    {
+        return isset($user['id']) ? (int) $user['id'] : null;
     }
 
     private function page(mixed $value): int

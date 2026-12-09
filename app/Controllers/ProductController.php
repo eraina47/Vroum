@@ -176,7 +176,11 @@ final class ProductController
         if (!in_array($decision, ['available', 'unavailable'], true)) {
             FlashMessage::set('error', 'Action invalide.');
         } else {
-            $error = $this->records->setVehicleAvailability((int) $productId, $decision === 'available');
+            $error = $this->records->setVehicleAvailability(
+                (int) $productId,
+                $decision === 'available',
+                is_array($user) ? $user : null
+            );
             if ($error !== null) {
                 FlashMessage::set('error', $error);
             } else {

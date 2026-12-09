@@ -59,6 +59,7 @@ $canViewPublicCatalog = !$isAuthenticated || $currentRole === 'visiteur';
                 <?php if (\Vroum\Support\Permissions::allows($currentRole, 'manage_accounts')): ?>
                     <a class="nav-link" href="/admin/password-reset-requests">Demandes de réinitialisation</a>
                     <a class="nav-link" href="/admin/utilisateurs">Comptes utilisateurs</a>
+                    <a class="nav-link" href="/admin/journal">Journal d’audit</a>
                 <?php endif; ?>
             </div>
             <div class="navbar-nav">

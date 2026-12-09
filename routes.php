@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Vroum\Controllers\AuthController;
+use Vroum\Controllers\AuditLogController;
 use Vroum\Controllers\CatalogController;
 use Vroum\Controllers\CustomerController;
 use Vroum\Controllers\OrderController;
@@ -24,6 +25,7 @@ $mailTransport = new PhpMailTransport();
 $baseUrl = (string) (getenv('VROUM_BASE_URL') ?: '');
 $profileService = new ProfileService($userRepository, $mailTransport, $baseUrl);
 $rateLimiter = new LoginRateLimiter($pdo);
+$auditLogService = $userRepository->auditLog();
 $passwordResetService = new PasswordResetService(
     $userRepository,
     $rateLimiter,
@@ -43,8 +45,9 @@ $authController = new AuthController(
     $passwordResetService,
     $resetRequests
 );
+$auditLogController = new AuditLogController($auditLogService);
 $availability = new AvailabilityService($pdo);
-$records = new RecordService(new RecordRepository($pdo), $availability);
+$records = new RecordService(new RecordRepository($pdo, $auditLogService), $availability);
 $catalogController = new CatalogController($records, $availability);
 $customerController = new CustomerController($records);
 $productController = new ProductController($records);
@@ -222,6 +225,10 @@ $authenticatedForPasswordChange = new AuthMiddleware($userRepository, true);
     \Flight::route('POST /@id:[0-9]+/role', [$authController, 'changeRole']);
     \Flight::route('POST /@id:[0-9]+/reset-password', [$authController, 'resetPassword']);
     \Flight::route('GET /@id:[0-9]+/reset-result', [$authController, 'showResetResult']);
+}, [$authenticated, new RoleMiddleware('manage_accounts')]);
+
+\Flight::group('/admin/journal', static function () use ($auditLogController): void {
+    \Flight::route('GET /', [$auditLogController, 'index']);
 }, [$authenticated, new RoleMiddleware('manage_accounts')]);
 
 \Flight::group('/admin/password-reset-requests', static function () use ($authController): void {
