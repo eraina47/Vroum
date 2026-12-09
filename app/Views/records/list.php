@@ -16,8 +16,6 @@ $statuses = ['en_attente' => 'En attente', 'confirmee' => 'Confirmée', 'en_cour
     <div class="d-flex flex-wrap gap-2">
         <?php if ($entity === 'orders' && !empty($isHistory)): ?>
             <a class="btn btn-outline-secondary" href="/commandes">Toutes les réservations</a>
-        <?php elseif ($entity === 'orders' && \Vroum\Support\Permissions::canAccessAllRecords($role)): ?>
-            <a class="btn btn-outline-secondary" href="/commandes/historique">Historique</a>
         <?php endif; ?>
         <?php if ($canCreate): ?>
             <a class="btn btn-primary" href="<?= $definition['createUrl'] ?? $definition['prefix'] . '/new' ?>">

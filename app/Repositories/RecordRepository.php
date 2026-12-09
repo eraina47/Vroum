@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Vroum\Repositories;
 
 use PDO;
+use PDOException;
 use RuntimeException;
 use Vroum\Support\FieldValidationException;
+use Vroum\Support\TrashActionRefusedException;
 
 final class RecordRepository
 {
@@ -1018,6 +1020,92 @@ final class RecordRepository
         $statement->execute($parameters);
 
         return $statement->rowCount() === 1;
+    }
+
+    public function findTrashed(string $entity, int $id): ?array
+    {
+        $config = $this->queryConfig($entity);
+        $statement = $this->pdo->prepare(
+            'SELECT ' . $config['select'] . ' FROM ' . $config['from']
+            . ' WHERE ' . $config['id'] . ' = :id AND ' . $config['deleted'] . ' IS NOT NULL'
+        );
+        $statement->execute([':id' => $id]);
+        $row = $statement->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * Nombre de réservations qui référencent la fiche (corbeille comprise) et que les clés
+     * étrangères RESTRICT empêchent de laisser orphelines : client -> order, véhicule -> order_line.
+     */
+    public function purgeBlockers(string $entity, int $id): int
+    {
+        $sql = match ($entity) {
+            'customers' => 'SELECT COUNT(*) FROM "order" WHERE customer_id = :id',
+            'products' => 'SELECT COUNT(DISTINCT order_id) FROM order_line WHERE product_id = :id',
+            default => null,
+        };
+        if ($sql === null) {
+            return 0;
+        }
+        $statement = $this->pdo->prepare($sql);
+        $statement->execute([':id' => $id]);
+
+        return (int) $statement->fetchColumn();
+    }
+
+    public function orderCustomerInTrash(int $orderId, ?int $ownerId): bool
+    {
+        $sql = 'SELECT 1 FROM "order" o JOIN customer c ON c.id = o.customer_id
+                WHERE o.id = :id AND c.supprime_le IS NOT NULL';
+        $parameters = [':id' => $orderId];
+        if ($ownerId !== null) {
+            $sql .= ' AND c.user_id = :owner_id';
+            $parameters[':owner_id'] = $ownerId;
+        }
+        $statement = $this->pdo->prepare($sql);
+        $statement->execute($parameters);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    /**
+     * Suppression définitive d'un élément déjà dans la corbeille.
+     *
+     * @throws TrashActionRefusedException si une clé étrangère RESTRICT bloque la suppression
+     */
+    public function purge(string $entity, int $id, ?int $actorId): bool
+    {
+        $config = $this->queryConfig($entity);
+        $this->pdo->beginTransaction();
+        try {
+            $statement = $this->pdo->prepare(
+                'DELETE FROM ' . $config['table'] . ' WHERE id = :id AND supprime_le IS NOT NULL'
+            );
+            $statement->execute([':id' => $id]);
+            $deleted = $statement->rowCount() === 1;
+            if ($deleted) {
+                $this->pdo->prepare(
+                    'INSERT INTO audit_log (actor_id, entity_type, entity_id, action)
+                     VALUES (:actor_id, :entity_type, :entity_id, \'purge\')'
+                )->execute([':actor_id' => $actorId, ':entity_type' => $entity, ':entity_id' => $id]);
+            }
+            $this->pdo->commit();
+
+            return $deleted;
+        } catch (PDOException $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            // 23000 : violation d'intégrité (clé étrangère RESTRICT) ; jamais de SQL brut vers l'écran.
+            if ((string) $exception->getCode() === '23000') {
+                throw new TrashActionRefusedException(
+                    'Suppression définitive impossible : des données liées existent encore.'
+                );
+            }
+            throw $exception;
+        }
     }
 
     public function dashboard(?int $ownerId): array

@@ -10,6 +10,8 @@ use Vroum\Support\Csrf;
 use Vroum\Support\FieldValidationException;
 use Vroum\Support\FlashMessage;
 use Vroum\Support\HttpErrorResponder;
+use Vroum\Support\Permissions;
+use Vroum\Support\TrashActionRefusedException;
 use Vroum\Support\View;
 
 final class RecordController
@@ -19,6 +21,10 @@ final class RecordController
         'products' => ['title' => 'véhicule', 'plural' => 'Véhicules', 'prefix' => '/produits'],
         'orders' => ['title' => 'réservation', 'plural' => 'Réservations', 'prefix' => '/commandes'],
     ];
+
+    private const SLUGS = ['clients' => 'customers', 'produits' => 'products', 'commandes' => 'orders'];
+
+    private const PURGE_CONFIRMATION_WORD = 'SUPPRIMER';
 
     public function __construct(private readonly RecordService $records)
     {
@@ -152,7 +158,12 @@ final class RecordController
             return;
         }
 
-        FlashMessage::set('success', self::DEFINITIONS[$entity]['title'] . ' placé dans la corbeille.');
+        FlashMessage::set(
+            'success',
+            $entity === 'orders'
+                ? 'Réservation placée dans la corbeille.'
+                : ucfirst(self::DEFINITIONS[$entity]['title']) . ' placé dans la corbeille.'
+        );
         $this->redirect(self::DEFINITIONS[$entity]['prefix']);
     }
 
@@ -164,21 +175,87 @@ final class RecordController
             return;
         }
         $recordId = filter_var($id, FILTER_VALIDATE_INT);
-        if ($recordId === false || !$this->records->restore($entity, (int) $recordId, $this->currentUser())) {
+        if ($recordId === false) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+        try {
+            $restored = $this->records->restore($entity, (int) $recordId, $this->currentUser());
+        } catch (TrashActionRefusedException $exception) {
+            FlashMessage::set('error', $exception->getMessage());
+            $this->redirect('/corbeille');
+        }
+        if (!$restored) {
             HttpErrorResponder::notFound();
             return;
         }
 
-        FlashMessage::set('success', self::DEFINITIONS[$entity]['title'] . ' restauré.');
+        FlashMessage::set(
+            'success',
+            $entity === 'orders'
+                ? 'Réservation restaurée.'
+                : ucfirst(self::DEFINITIONS[$entity]['title']) . ' restauré.'
+        );
         $this->redirect('/corbeille');
     }
 
     public function trash(): void
     {
+        $user = $this->currentUser();
         View::render('records/trash', [
             'title' => 'Corbeille',
-            'records' => $this->records->trash($this->currentUser()),
+            'records' => $this->records->trash($user),
+            'canPurge' => Permissions::allows($user['role'] ?? null, 'purge_trash'),
         ]);
+    }
+
+    /**
+     * Suppression définitive (administrateur). Double confirmation exigée côté serveur :
+     * case « irréversible » cochée ET mot SUPPRIMER saisi, en plus de la boîte confirm() du navigateur.
+     */
+    public function purge(string $slug, string $id): void
+    {
+        if (!$this->validateCsrf()) {
+            $this->csrfError();
+            return;
+        }
+        $entity = self::SLUGS[$slug] ?? null;
+        $recordId = filter_var($id, FILTER_VALIDATE_INT);
+        if ($entity === null || $recordId === false) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+
+        $typed = $_POST['confirmation'] ?? null;
+        $confirmed = ($_POST['confirm_irreversible'] ?? null) === '1'
+            && is_string($typed)
+            && trim($typed) === self::PURGE_CONFIRMATION_WORD;
+        if (!$confirmed) {
+            FlashMessage::set(
+                'error',
+                'Suppression définitive annulée : cochez la case de confirmation et saisissez '
+                . self::PURGE_CONFIRMATION_WORD . '.'
+            );
+            $this->redirect('/corbeille');
+        }
+
+        try {
+            $purged = $this->records->purge($entity, (int) $recordId, $this->currentUser());
+        } catch (TrashActionRefusedException $exception) {
+            FlashMessage::set('error', $exception->getMessage());
+            $this->redirect('/corbeille');
+        }
+        if (!$purged) {
+            FlashMessage::set('error', 'Cet élément n’est pas dans la corbeille : suppression définitive impossible.');
+            $this->redirect('/corbeille');
+        }
+
+        FlashMessage::set(
+            'success',
+            ($entity === 'orders' ? 'Réservation supprimée' : ucfirst(self::DEFINITIONS[$entity]['title']) . ' supprimé')
+            . ' définitivement.'
+        );
+        $this->redirect('/corbeille');
     }
 
     private function renderForm(

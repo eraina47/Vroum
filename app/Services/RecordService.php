@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Vroum\Repositories\RecordRepository;
 use Vroum\Support\FieldValidationException;
 use Vroum\Support\Permissions;
+use Vroum\Support\TrashActionRefusedException;
 
 final class RecordService
 {
@@ -311,13 +312,56 @@ final class RecordService
 
     public function restore(string $entity, int $id, ?array $user): bool
     {
+        if ($entity === 'orders' && $this->records->orderCustomerInTrash($id, $this->ownerId($user))) {
+            throw new TrashActionRefusedException(
+                'Cette réservation appartient à un client placé dans la corbeille : restaurez d’abord le client.'
+            );
+        }
+
         return $this->records->restore($entity, $id, $this->ownerId($user));
+    }
+
+    /**
+     * Suppression définitive, réservée à l'administrateur et limitée aux éléments de la corbeille.
+     *
+     * @return bool false si l'élément n'est pas dans la corbeille (ou si le rôle n'est pas autorisé)
+     * @throws TrashActionRefusedException si des réservations liées bloquent la suppression
+     */
+    public function purge(string $entity, int $id, ?array $user): bool
+    {
+        if (!Permissions::allows($user['role'] ?? null, 'purge_trash')) {
+            return false;
+        }
+        if ($this->records->findTrashed($entity, $id) === null) {
+            return false;
+        }
+        $linked = $this->records->purgeBlockers($entity, $id);
+        if ($linked > 0) {
+            $noun = $linked === 1 ? 'réservation' : 'réservations';
+            throw new TrashActionRefusedException(
+                $entity === 'customers'
+                    ? "Ce client ne peut pas être supprimé définitivement : il est lié à $linked $noun"
+                        . ' (corbeille comprise). Supprimez d’abord définitivement ces réservations.'
+                    : "Ce véhicule ne peut pas être supprimé définitivement : il apparaît dans $linked $noun"
+                        . ' (corbeille comprise). Supprimez d’abord définitivement ces réservations.'
+            );
+        }
+
+        return $this->records->purge($entity, $id, isset($user['id']) ? (int) $user['id'] : null);
     }
 
     public function trash(?array $user): array
     {
         $trash = [];
-        foreach (['customers', 'products', 'orders'] as $entity) {
+        $deletePermissions = [
+            'customers' => 'customers.delete',
+            'products' => 'products.delete',
+            'orders' => 'orders.delete',
+        ];
+        foreach ($deletePermissions as $entity => $permission) {
+            if (!Permissions::allows($user['role'] ?? null, $permission)) {
+                continue;
+            }
             foreach ($this->records->listRecords(
                 $entity,
                 ['sort' => 'created_at'],

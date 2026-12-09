@@ -44,6 +44,9 @@ $canViewPublicCatalog = !$isAuthenticated || $currentRole === 'visiteur';
                         <?= \Vroum\Support\Permissions::canAccessAllRecords($currentRole) ? 'Réservations' : 'Mes réservations' ?>
                     </a>
                 <?php endif; ?>
+                <?php if (\Vroum\Support\Permissions::allows($currentRole, 'manage_trash')): ?>
+                    <a class="nav-link" href="/corbeille">Corbeille</a>
+                <?php endif; ?>
                 <?php if (\Vroum\Support\Permissions::allows($currentRole, 'manage_accounts')): ?>
                     <a class="nav-link" href="/admin/password-reset-requests">Demandes de réinitialisation</a>
                 <?php endif; ?>

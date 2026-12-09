@@ -48,7 +48,6 @@ $records = new RecordService(new RecordRepository($pdo), $availability);
 $catalogController = new CatalogController($records, $availability);
 $customerController = new CustomerController($records);
 $productController = new ProductController($records);
-$customerController = new CustomerController($records);
 $orderController = new OrderController($records);
 $recordController = new RecordController($records);
 $authenticated = new AuthMiddleware($userRepository);
@@ -101,6 +100,11 @@ $authenticated = new AuthMiddleware($userRepository);
         $recordController->delete('customers', $id);
     });
 }, [$authenticated, new RoleMiddleware('customers.delete')]);
+\Flight::group('/clients', static function () use ($recordController): void {
+    \Flight::route('POST /@id:[0-9]+/restore', static function (string $id) use ($recordController): void {
+        $recordController->restore('customers', $id);
+    });
+}, [$authenticated, new RoleMiddleware('manage_trash'), new RoleMiddleware('customers.delete')]);
 \Flight::group('/produits', static function () use ($productController): void {
     \Flight::route('GET /', [$productController, 'index']);
     \Flight::route('GET /@id:[0-9]+', [$productController, 'show']);
@@ -123,31 +127,16 @@ $authenticated = new AuthMiddleware($userRepository);
         $recordController->update('products', $id);
     });
 }, [$authenticated, new RoleMiddleware('products.modify')]);
-\Flight::group('/clients', static function () use ($customerController): void {
-    \Flight::route('GET /', [$customerController, 'index']);
-    \Flight::route('GET /@id:[0-9]+', [$customerController, 'show']);
-}, [$authenticated, new RoleMiddleware('customers.view')]);
-\Flight::group('/clients', static function () use ($recordController): void {
-    \Flight::route('GET /new', static function () use ($recordController): void {
-        $recordController->createForm('customers');
-    });
-    \Flight::route('POST /', static function () use ($recordController): void {
-        $recordController->create('customers');
-    });
-}, [$authenticated, new RoleMiddleware('customers.create')]);
-\Flight::group('/clients', static function () use ($recordController): void {
-    \Flight::route('GET /@id:[0-9]+/edit', static function (string $id) use ($recordController): void {
-        $recordController->editForm('customers', $id);
-    });
-    \Flight::route('POST /@id:[0-9]+', static function (string $id) use ($recordController): void {
-        $recordController->update('customers', $id);
-    });
-}, [$authenticated, new RoleMiddleware('customers.modify')]);
-\Flight::group('/clients', static function () use ($recordController): void {
+\Flight::group('/produits', static function () use ($recordController): void {
     \Flight::route('POST /@id:[0-9]+/delete', static function (string $id) use ($recordController): void {
-        $recordController->delete('customers', $id);
+        $recordController->delete('products', $id);
     });
-}, [$authenticated, new RoleMiddleware('customers.delete')]);
+}, [$authenticated, new RoleMiddleware('products.delete')]);
+\Flight::group('/produits', static function () use ($recordController): void {
+    \Flight::route('POST /@id:[0-9]+/restore', static function (string $id) use ($recordController): void {
+        $recordController->restore('products', $id);
+    });
+}, [$authenticated, new RoleMiddleware('manage_trash'), new RoleMiddleware('products.delete')]);
 \Flight::group('/voitures', static function () use ($productController): void {
     \Flight::route('GET /@id:[0-9]+', [$productController, 'vehicleDetail']);
 }, [new RoleMiddleware('products.view', true, true)]);
@@ -184,6 +173,24 @@ $authenticated = new AuthMiddleware($userRepository);
         $recordController->create('orders');
     });
 }, [$authenticated, new RoleMiddleware('orders.create')]);
+
+\Flight::group('/commandes', static function () use ($recordController): void {
+    \Flight::route('POST /@id:[0-9]+/delete', static function (string $id) use ($recordController): void {
+        $recordController->delete('orders', $id);
+    });
+}, [$authenticated, new RoleMiddleware('orders.delete')]);
+\Flight::group('/commandes', static function () use ($recordController): void {
+    \Flight::route('POST /@id:[0-9]+/restore', static function (string $id) use ($recordController): void {
+        $recordController->restore('orders', $id);
+    });
+}, [$authenticated, new RoleMiddleware('manage_trash'), new RoleMiddleware('orders.delete')]);
+
+\Flight::group('/corbeille', static function () use ($recordController): void {
+    \Flight::route('GET /', [$recordController, 'trash']);
+}, [$authenticated, new RoleMiddleware('manage_trash')]);
+\Flight::group('/corbeille', static function () use ($recordController): void {
+    \Flight::route('POST /@entity:[a-z]+/@id:[0-9]+/purge', [$recordController, 'purge']);
+}, [$authenticated, new RoleMiddleware('manage_trash'), new RoleMiddleware('purge_trash')]);
 
 \Flight::group('/logout', static function () use ($authController): void {
     \Flight::route('POST /', [$authController, 'logout']);
