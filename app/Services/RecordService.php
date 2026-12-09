@@ -379,9 +379,38 @@ final class RecordService
         return $trash;
     }
 
+<<<<<<< HEAD
     public function dashboard(?array $user, ?Period $period = null): array
     {
         return $this->records->dashboard($this->ownerId($user), $period ?? Period::forDashboard(null));
+=======
+    public function dashboard(?array $user, mixed $requestedPeriod = '7_days'): array
+    {
+        $periodDefinitions = [
+            '7_days' => ['label' => '7 derniers jours', 'days' => 7],
+            '30_days' => ['label' => '30 derniers jours', 'days' => 30],
+            'current_month' => ['label' => 'Mois en cours', 'days' => null],
+        ];
+        if (!is_string($requestedPeriod) || !isset($periodDefinitions[$requestedPeriod])) {
+            throw new InvalidArgumentException('Période de tableau de bord invalide.');
+        }
+
+        $today = new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
+        $definition = $periodDefinitions[$requestedPeriod];
+        $start = $definition['days'] === null
+            ? $today->modify('first day of this month')
+            : $today->modify('-' . ($definition['days'] - 1) . ' days');
+        $period = [
+            'value' => $requestedPeriod,
+            'label' => $definition['label'],
+            'from' => $start->format('Y-m-d'),
+            'to' => $today->format('Y-m-d'),
+        ];
+        $dashboard = $this->records->dashboardForPeriod($this->ownerId($user), $period);
+        $dashboard['period'] = $period;
+
+        return $dashboard;
+>>>>>>> 6585b8a783a51169fc6947716e6d00ff19d397bb
     }
 
     private function customerData(array $input): array

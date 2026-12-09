@@ -7,7 +7,11 @@
             require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'feedback.php';
             ?>
         <?php endif; ?>
+<<<<<<< HEAD
         <p><a href="/profil">Retour au compte</a></p>
+=======
+        <p><a href="/profil">Retour au profil</a></p>
+>>>>>>> 6585b8a783a51169fc6947716e6d00ff19d397bb
         <?php if ($users === []): ?>
             <?php
             $feedback = ['state' => 'empty', 'message' => 'Aucun compte à afficher.'];

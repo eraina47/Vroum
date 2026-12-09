@@ -151,6 +151,9 @@ $authenticatedForPasswordChange = new AuthMiddleware($userRepository, true);
     \Flight::route('GET /', [$orderController, 'index']);
     \Flight::route('GET /@id:[0-9]+', [$orderController, 'show']);
 }, [$authenticated, new RoleMiddleware('orders.view')]);
+\Flight::group('/dashboard', static function () use ($orderController): void {
+    \Flight::route('GET /', [$orderController, 'dashboard']);
+}, [$authenticated, new RoleMiddleware('view_dashboard')]);
 \Flight::group('/commandes', static function () use ($orderController): void {
     \Flight::route('POST /@id:[0-9]+/decision', [$orderController, 'decide']);
 }, [$authenticated, new RoleMiddleware('orders.modify')]);
@@ -214,12 +217,25 @@ $authenticatedForPasswordChange = new AuthMiddleware($userRepository, true);
     \Flight::route('POST /', [$authController, 'logout']);
 }, [$authenticated]);
 
+<<<<<<< HEAD
 \Flight::group('/admin/utilisateurs', static function () use ($authController): void {
     \Flight::route('GET /', [$authController, 'adminUsers']);
     \Flight::route('POST /@id:[0-9]+/role', [$authController, 'changeRole']);
     \Flight::route('POST /@id:[0-9]+/reset-password', [$authController, 'resetPassword']);
     \Flight::route('GET /@id:[0-9]+/reset-result', [$authController, 'showResetResult']);
 }, [$authenticated, new RoleMiddleware('manage_accounts')]);
+=======
+\Flight::group('/profil', static function () use ($authController): void {
+    \Flight::route('GET /', [$authController, 'account']);
+    \Flight::route('POST /', [$authController, 'updateProfile']);
+    \Flight::route('GET /mot-de-passe', [$authController, 'showPasswordChange']);
+    \Flight::route('POST /mot-de-passe', [$authController, 'changePassword']);
+    \Flight::route('POST /email', [$authController, 'requestEmailChange']);
+    \Flight::route('GET /email/confirmation', [$authController, 'showEmailConfirmation']);
+    \Flight::route('POST /email/confirmation', [$authController, 'confirmEmailChange']);
+}, [$authenticated, new RoleMiddleware('manage_profile')]);
+
+>>>>>>> 6585b8a783a51169fc6947716e6d00ff19d397bb
 \Flight::group('/admin/password-reset-requests', static function () use ($authController): void {
     \Flight::route('GET /', [$authController, 'adminPasswordResetRequests']);
     \Flight::route('POST /@id:[0-9]+/approve', [$authController, 'approvePasswordResetRequest']);

@@ -386,7 +386,19 @@ final class AuthController
             return;
         }
 
-        $result = $this->profile->confirmEmailChange($this->postString('token'));
+        $fields = $_POST;
+        unset($fields['_csrf']);
+        if (
+            array_diff(array_keys($fields), ['token']) !== []
+            || !isset($fields['token'])
+            || !is_string($fields['token'])
+        ) {
+            \Flight::response()->status(422);
+            $this->renderEmailConfirmation('invalid_token', 'Seul le jeton de confirmation est accepté.');
+            return;
+        }
+
+        $result = $this->profile->confirmEmailChange($fields['token']);
         $messages = [
             'email_confirmed' => 'Votre nouvelle adresse e-mail est maintenant confirmée.',
             'expired_token' => 'Ce lien a expiré. Depuis votre profil, demandez un nouveau lien.',
@@ -416,6 +428,12 @@ final class AuthController
         if (!$this->validateCsrf()) {
             \Flight::response()->status(400);
             $this->renderPasswordChange('La requête a expiré. Rechargez la page et réessayez.');
+            return;
+        }
+
+        if (array_diff(array_keys($_POST), ['_csrf', 'current_password', 'new_password', 'password_confirmation']) !== []) {
+            \Flight::response()->status(422);
+            $this->renderPasswordChange('Les champs non autorisés ont été refusés.');
             return;
         }
 
