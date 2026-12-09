@@ -115,6 +115,14 @@ $authenticated = new AuthMiddleware($userRepository);
         $recordController->create('products');
     });
 }, [$authenticated, new RoleMiddleware('products.create')]);
+\Flight::group('/produits', static function () use ($recordController): void {
+    \Flight::route('GET /@id:[0-9]+/edit', static function (string $id) use ($recordController): void {
+        $recordController->editForm('products', $id);
+    });
+    \Flight::route('POST /@id:[0-9]+', static function (string $id) use ($recordController): void {
+        $recordController->update('products', $id);
+    });
+}, [$authenticated, new RoleMiddleware('products.modify')]);
 \Flight::group('/clients', static function () use ($customerController): void {
     \Flight::route('GET /', [$customerController, 'index']);
     \Flight::route('GET /@id:[0-9]+', [$customerController, 'show']);
@@ -147,12 +155,24 @@ $authenticated = new AuthMiddleware($userRepository);
     \Flight::route('POST /@id:[0-9]+/disponibilite', [$productController, 'setAvailability']);
 }, [$authenticated, new RoleMiddleware('products.modify')]);
 \Flight::group('/commandes', static function () use ($orderController): void {
+    \Flight::route('GET /historique', [$orderController, 'history']);
     \Flight::route('GET /@id:[0-9]+/confirmation', [$orderController, 'confirmation']);
     \Flight::route('GET /', [$orderController, 'index']);
     \Flight::route('GET /@id:[0-9]+', [$orderController, 'show']);
 }, [$authenticated, new RoleMiddleware('orders.view')]);
 \Flight::group('/commandes', static function () use ($orderController): void {
     \Flight::route('POST /@id:[0-9]+/decision', [$orderController, 'decide']);
+}, [$authenticated, new RoleMiddleware('orders.modify')]);
+\Flight::group('/commandes', static function () use ($orderController): void {
+    \Flight::route('POST /@id:[0-9]+/terminer', [$orderController, 'finish']);
+}, [$authenticated, new RoleMiddleware('orders.modify')]);
+\Flight::group('/commandes', static function () use ($recordController): void {
+    \Flight::route('GET /@id:[0-9]+/edit', static function (string $id) use ($recordController): void {
+        $recordController->editForm('orders', $id);
+    });
+    \Flight::route('POST /@id:[0-9]+', static function (string $id) use ($recordController): void {
+        $recordController->update('orders', $id);
+    });
 }, [$authenticated, new RoleMiddleware('orders.modify')]);
 \Flight::group('/commandes/nouveau', static function () use ($recordController): void {
     \Flight::route('GET /', static function () use ($recordController): void {

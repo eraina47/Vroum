@@ -15,8 +15,12 @@ final class AvailabilityService
     {
     }
 
-    public function isAvailable(int $carId, string $startDate, string $endDate): bool
-    {
+    public function isAvailable(
+        int $carId,
+        string $startDate,
+        string $endDate,
+        ?int $ignoreOrderId = null
+    ): bool {
         $this->validateCarId($carId);
         $this->validateDateRange($startDate, $endDate);
 
@@ -31,17 +35,25 @@ final class AvailabilityService
                    FROM order_line ol
                    JOIN "order" o ON o.id = ol.order_id
                    WHERE ol.product_id = p.id
+                     AND ol.released_at IS NULL
                      AND o.supprime_le IS NULL
                      AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
-                     AND :start_date < o.return_date
-                     AND :end_date > o.pickup_date
+                     AND (
+                         o.status IN (\'confirmee\', \'en_cours\')
+                         OR (:start_date < o.return_date AND :end_date > o.pickup_date)
+                     )
+                     AND o.id <> COALESCE(:ignore_order_id, 0)
                )'
         );
-        $statement->execute([
-            ':car_id' => $carId,
-            ':start_date' => $startDate,
-            ':end_date' => $endDate,
-        ]);
+        $statement->bindValue(':car_id', $carId, PDO::PARAM_INT);
+        $statement->bindValue(':start_date', $startDate);
+        $statement->bindValue(':end_date', $endDate);
+        $statement->bindValue(
+            ':ignore_order_id',
+            $ignoreOrderId,
+            $ignoreOrderId === null ? PDO::PARAM_NULL : PDO::PARAM_INT
+        );
+        $statement->execute();
 
         return $statement->fetchColumn() !== false;
     }
@@ -107,13 +119,29 @@ final class AvailabilityService
             return null;
         }
 
+        $globallyReserved = $this->pdo->prepare(
+            'SELECT 1
+             FROM order_line ol
+             JOIN "order" o ON o.id = ol.order_id
+             WHERE ol.product_id = :car_id
+               AND ol.released_at IS NULL
+               AND o.supprime_le IS NULL
+               AND o.status IN (\'confirmee\', \'en_cours\')
+             LIMIT 1'
+        );
+        $globallyReserved->execute([':car_id' => $carId]);
+        if ($globallyReserved->fetchColumn() !== false) {
+            return null;
+        }
+
         $reservations = $this->pdo->prepare(
             'SELECT o.pickup_date, o.return_date
              FROM order_line ol
              JOIN "order" o ON o.id = ol.order_id
              WHERE ol.product_id = :car_id
+               AND ol.released_at IS NULL
                AND o.supprime_le IS NULL
-               AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
+               AND o.status = \'en_attente\'
                AND o.return_date > :today
              ORDER BY o.pickup_date, o.return_date'
         );

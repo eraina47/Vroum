@@ -26,6 +26,23 @@ final class OrderController
         ]);
     }
 
+    public function history(): void
+    {
+        $user = $_SESSION['current_user'] ?? null;
+        $role = is_array($user) ? ($user['role'] ?? null) : null;
+        if (!Permissions::canAccessAllRecords($role)) {
+            HttpErrorResponder::forbidden();
+            return;
+        }
+
+        View::render('records/list', [
+            'title' => 'Historique des réservations',
+            'entity' => 'orders',
+            'records' => $this->records->list('orders', ['history' => true], $user),
+            'isHistory' => true,
+        ]);
+    }
+
     public function show(string $id): void
     {
         $orderId = filter_var($id, FILTER_VALIDATE_INT);
@@ -84,6 +101,42 @@ final class OrderController
         }
 
         header('Location: /commandes/' . (int) $record['id'], true, 303);
+        exit;
+    }
+
+    public function finish(string $id): void
+    {
+        $user = $_SESSION['current_user'] ?? null;
+        $role = is_array($user) ? ($user['role'] ?? null) : null;
+        if (!Permissions::allows($role, 'orders.modify')) {
+            HttpErrorResponder::forbidden();
+            return;
+        }
+        if (!Csrf::isValid($_POST['_csrf'] ?? null)) {
+            \Flight::response()->status(400);
+            View::render('errors/400', ['title' => 'Requête expirée']);
+            return;
+        }
+
+        $orderId = filter_var($id, FILTER_VALIDATE_INT);
+        $record = $orderId === false ? null : $this->records->find('orders', (int) $orderId, $user);
+        if ($record === null) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+
+        if (!in_array($record['status'], ['en_attente', 'confirmee', 'en_cours'], true)) {
+            FlashMessage::set('error', 'Cette réservation est déjà terminée ou annulée.');
+        } elseif (!$this->records->finishOrder((int) $record['id'], $user)) {
+            FlashMessage::set('error', 'La réservation n’a pas pu être terminée.');
+        } else {
+            FlashMessage::set('success', 'Réservation terminée. Les voitures sont de nouveau disponibles.');
+        }
+
+        $returnUrl = Permissions::canAccessAllRecords($role)
+            ? '/commandes/' . (int) $record['id']
+            : '/commandes';
+        header('Location: ' . $returnUrl, true, 303);
         exit;
     }
 

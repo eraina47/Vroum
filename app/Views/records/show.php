@@ -4,6 +4,12 @@ $modifyPermissions = ['customers' => 'customers.modify', 'products' => 'products
 $deletePermissions = ['customers' => 'customers.delete', 'products' => 'products.delete', 'orders' => 'orders.delete'];
 $role = is_array($currentUser ?? null) ? ($currentUser['role'] ?? null) : null;
 $prefix = $prefixes[$entity];
+// Un client ne peut modifier sa réservation que tant qu'elle est en attente ou confirmée ;
+// un gestionnaire peut toujours ouvrir le formulaire (changement de statut).
+$canModify = \Vroum\Support\Permissions::allows($role, $modifyPermissions[$entity])
+    && ($entity !== 'orders'
+        || \Vroum\Support\Permissions::canAccessAllRecords($role)
+        || in_array($record['status'], ['en_attente', 'confirmee'], true));
 $dateTimeZone = new DateTimeZone('UTC');
 $rentalDays = $entity === 'orders'
     ? (int) (new DateTimeImmutable($record['pickup_date'], $dateTimeZone))->diff(
@@ -73,8 +79,17 @@ $rentalDays = $entity === 'orders'
                     <thead><tr><th>Voiture</th><th>Quantité</th><th>Prix / jour</th><th>Options</th><th class="text-end">Sous-total</th></tr></thead>
                     <tbody>
                     <?php foreach ($record['lines'] as $line): ?>
+                        <?php if (!empty($line['released_at'])
+                            && !\Vroum\Support\Permissions::canAccessAllRecords($role)): ?>
+                            <?php continue; ?>
+                        <?php endif; ?>
                         <tr>
-                            <td><?= \Vroum\Support\View::escape($line['name']) ?></td>
+                            <td>
+                                <?= \Vroum\Support\View::escape($line['name']) ?>
+                                <?php if (!empty($line['released_at'])): ?>
+                                    <span class="badge text-bg-secondary">Véhicule libéré</span>
+                                <?php endif; ?>
+                            </td>
                             <td><?= (int) $line['quantity'] ?></td>
                             <td><?= number_format((int) $line['unit_price_cents'] / 100, 2, ',', ' ') ?> €</td>
                             <td><?= \Vroum\Support\View::escape($line['rental_options'] ?: 'Aucune') ?></td>
@@ -114,7 +129,17 @@ $rentalDays = $entity === 'orders'
                 </form>
             </div>
         <?php endif; ?>
-        <?php if (\Vroum\Support\Permissions::allows($role, $modifyPermissions[$entity])): ?>
+        <?php if ($entity === 'orders'
+            && in_array($record['status'], ['en_attente', 'confirmee', 'en_cours'], true)
+            && \Vroum\Support\Permissions::allows($role, 'orders.modify')): ?>
+            <form class="d-inline" method="post"
+                  action="/commandes/<?= (int) $record['id'] ?>/terminer"
+                  onsubmit="return confirm('Terminer cette réservation et libérer ses voitures ?')">
+                <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
+                <button class="btn btn-success" type="submit">Terminer</button>
+            </form>
+        <?php endif; ?>
+        <?php if ($canModify): ?>
             <a class="btn btn-primary" href="<?= $prefix ?>/<?= (int) $record['id'] ?>/edit">Modifier</a>
         <?php endif; ?>
         <?php if (\Vroum\Support\Permissions::allows($role, $deletePermissions[$entity])): ?>

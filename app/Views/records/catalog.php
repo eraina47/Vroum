@@ -91,6 +91,18 @@ $paginationUrl = static function (int $targetPage) use ($catalogPath, $queryPara
                         </p>
                     </div>
                     <div class="card-footer bg-white border-0">
+                        <?php if (($canManageAvailability ?? false) && empty($product['is_available'])): ?>
+                            <form class="mb-2" method="post"
+                                  action="/voitures/<?= (int) $product['id'] ?>/disponibilite">
+                                <input type="hidden" name="_csrf"
+                                       value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
+                                <input type="hidden" name="return" value="home">
+                                <input type="hidden" name="availability" value="available">
+                                <button class="btn btn-sm btn-outline-success" type="submit">
+                                    Rendre disponible
+                                </button>
+                            </form>
+                        <?php endif; ?>
                         <?php
                         $detailParams = $queryParams;
                         $detailParams['_catalog'] = !empty($isHome) ? 'home' : 'public';

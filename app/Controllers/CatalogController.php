@@ -200,6 +200,9 @@ final class CatalogController
                 is_array($currentUser) ? ($currentUser['role'] ?? null) : null,
                 'orders.create'
             ),
+            'canManageAvailability' => Permissions::canAccessAllRecords(
+                is_array($currentUser) ? ($currentUser['role'] ?? null) : null
+            ),
         ]);
     }
 

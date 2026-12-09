@@ -13,13 +13,23 @@ $statuses = ['en_attente' => 'En attente', 'confirmee' => 'Confirmée', 'en_cour
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title) ?></h1>
-    <?php if ($canCreate): ?>
-        <a class="btn btn-primary" href="<?= $definition['createUrl'] ?? $definition['prefix'] . '/new' ?>">
-            Créer <?= $entity === 'orders' ? 'une ' : 'un ' ?>
-            <?= $definition['singular'] ?>
-        </a>
-    <?php endif; ?>
+    <div class="d-flex flex-wrap gap-2">
+        <?php if ($entity === 'orders' && !empty($isHistory)): ?>
+            <a class="btn btn-outline-secondary" href="/commandes">Toutes les réservations</a>
+        <?php elseif ($entity === 'orders' && \Vroum\Support\Permissions::canAccessAllRecords($role)): ?>
+            <a class="btn btn-outline-secondary" href="/commandes/historique">Historique</a>
+        <?php endif; ?>
+        <?php if ($canCreate): ?>
+            <a class="btn btn-primary" href="<?= $definition['createUrl'] ?? $definition['prefix'] . '/new' ?>">
+                Créer <?= $entity === 'orders' ? 'une ' : 'un ' ?>
+                <?= $definition['singular'] ?>
+            </a>
+        <?php endif; ?>
+    </div>
 </div>
+<?php if ($entity === 'orders' && !empty($isHistory)): ?>
+    <p class="text-muted">Réservations terminées ou annulées. Elles restent consultables par la gestion.</p>
+<?php endif; ?>
 <form class="card shadow-sm mb-3" method="get" action="<?= $definition['prefix'] ?>">
     <div class="card-body row g-2 align-items-end">
         <div class="col-md">
@@ -121,9 +131,25 @@ $statuses = ['en_attente' => 'En attente', 'confirmee' => 'Confirmée', 'en_cour
                     <td class="text-nowrap">
                         <a class="btn btn-sm btn-outline-secondary"
                            href="<?= $definition['prefix'] ?>/<?= (int) $record['id'] ?>">Détail</a>
-                        <?php if ($canModify): ?>
+                        <?php
+                        $rowCanModify = $canModify
+                            && ($entity !== 'orders'
+                                || \Vroum\Support\Permissions::canAccessAllRecords($role)
+                                || in_array($record['status'], ['en_attente', 'confirmee'], true));
+                        ?>
+                        <?php if ($rowCanModify): ?>
                             <a class="btn btn-sm btn-outline-primary"
                                href="<?= $definition['prefix'] ?>/<?= (int) $record['id'] ?>/edit">Modifier</a>
+                        <?php endif; ?>
+                        <?php if ($entity === 'orders'
+                            && $canModify
+                            && in_array($record['status'], ['en_attente', 'confirmee', 'en_cours'], true)): ?>
+                            <form class="d-inline" method="post"
+                                  action="/commandes/<?= (int) $record['id'] ?>/terminer"
+                                  onsubmit="return confirm('Terminer cette réservation et libérer ses voitures ?')">
+                                <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
+                                <button class="btn btn-sm btn-outline-success" type="submit">Terminer</button>
+                            </form>
                         <?php endif; ?>
                         <?php if ($canDelete): ?>
                             <form class="d-inline" method="post"

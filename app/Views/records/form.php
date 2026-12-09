@@ -10,12 +10,31 @@ $fieldErrors = is_array($fieldErrors ?? null) ? $fieldErrors : [];
 $fieldError = static fn (string $field): ?string => is_string($fieldErrors[$field] ?? null)
     ? $fieldErrors[$field]
     : null;
+$invalid = static fn (string $field): string => $fieldError($field) !== null ? ' is-invalid' : '';
+$aria = static fn (string $field): string => $fieldError($field) !== null
+    ? ' aria-invalid="true" aria-describedby="' . $field . '_error"'
+    : '';
+$fieldFeedback = static function (string $field) use ($fieldError): void {
+    $message = $fieldError($field);
+    if ($message !== null) {
+        echo '<div class="invalid-feedback d-block" id="' . $field . '_error" role="alert">'
+            . \Vroum\Support\View::escape($message) . '</div>';
+    }
+};
+$moneyValue = static fn (mixed $value): string => is_string($value)
+    ? $value
+    : (is_int($value) ? number_format($value / 100, 2, '.', '') : '');
+$role = is_array($currentUser ?? null) ? ($currentUser['role'] ?? null) : null;
+$isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
 ?>
 <section class="card shadow-sm">
     <div class="card-body p-4">
         <h1 class="h3 mb-4"><?= \Vroum\Support\View::escape($title) ?></h1>
-        <?php if (!empty($error)): ?>
-            <?php $feedback = ['state' => 'error', 'message' => $error]; require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'feedback.php'; ?>
+        <?php if (!empty($error) || $fieldErrors !== []): ?>
+            <?php $feedback = [
+                'state' => 'error',
+                'message' => !empty($error) ? $error : 'Corrigez les champs signalés ci-dessous.',
+            ]; require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'feedback.php'; ?>
         <?php endif; ?>
         <?php if ($entity === 'customers'): ?>
             <form method="post" action="<?= $action ?>" class="row g-3">
@@ -47,125 +66,66 @@ $fieldError = static fn (string $field): ?string => is_string($fieldErrors[$fiel
             <?php if (empty($categories)): ?>
                 <div class="alert alert-warning">Aucune catégorie n’est configurée. Lancez le seed de démonstration ou ajoutez une catégorie en base.</div>
             <?php endif; ?>
+            <?php
+            $esc = static fn (mixed $value): string => \Vroum\Support\View::escape($value);
+            $textInput = static function (string $col, string $id, string $label, string $attributes, mixed $value) use ($esc, $invalid, $aria, $fieldFeedback): void {
+                echo '<div class="' . $col . '"><label class="form-label" for="' . $id . '">' . $label . '</label>'
+                    . '<input class="form-control' . $invalid($id) . '" id="' . $id . '" name="' . $id . '" ' . $attributes
+                    . $aria($id) . ' value="' . $esc($value) . '">';
+                $fieldFeedback($id);
+                echo '</div>';
+            };
+            $selectInput = static function (string $col, string $id, string $label, array $choices, mixed $selected, string $placeholder = '') use ($esc, $invalid, $aria, $fieldFeedback): void {
+                echo '<div class="' . $col . '"><label class="form-label" for="' . $id . '">' . $label . '</label>'
+                    . '<select class="form-select' . $invalid($id) . '" id="' . $id . '" name="' . $id . '" required' . $aria($id) . '>';
+                if ($placeholder !== '') {
+                    echo '<option value="">' . $esc($placeholder) . '</option>';
+                }
+                foreach ($choices as $value => $choiceLabel) {
+                    echo '<option value="' . $esc($value) . '"' . ((string) $selected === (string) $value ? ' selected' : '') . '>'
+                        . $esc($choiceLabel) . '</option>';
+                }
+                echo '</select>';
+                $fieldFeedback($id);
+                echo '</div>';
+            };
+            $categoryChoices = [];
+            foreach ($categories ?? [] as $category) {
+                $categoryChoices[(int) $category['id']] = $category['name'];
+            }
+            ?>
             <form method="post" action="<?= $action ?>" class="row g-3">
                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                <div class="col-md-6">
-                    <label class="form-label" for="brand">Marque</label>
-                    <input class="form-control" id="brand" name="brand" maxlength="100" required
-                           value="<?= \Vroum\Support\View::escape($values['brand'] ?? '') ?>">
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="model">Modèle</label>
-                    <input class="form-control" id="model" name="model" maxlength="120" required
-                           value="<?= \Vroum\Support\View::escape($values['model'] ?? '') ?>">
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="category_id">Catégorie</label>
-                    <select class="form-select" id="category_id" name="category_id" required>
-                        <option value="">Choisir une catégorie</option>
-                        <?php foreach ($categories as $category): ?>
-                            <option value="<?= (int) $category['id'] ?>"
-                                <?= (string) ($values['category_id'] ?? '') === (string) $category['id'] ? 'selected' : '' ?>>
-                                <?= \Vroum\Support\View::escape($category['name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="plate_number">Immatriculation</label>
-                    <input class="form-control" id="plate_number" name="plate_number" maxlength="20" required
-                           value="<?= \Vroum\Support\View::escape($values['plate_number'] ?? '') ?>">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="year">Année</label>
-                    <input class="form-control" id="year" name="year" type="number" min="1886" max="2100" required
-                           value="<?= \Vroum\Support\View::escape($values['year'] ?? '') ?>">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="seats">Places</label>
-                    <input class="form-control" id="seats" name="seats" type="number" min="1" max="100" required
-                           value="<?= \Vroum\Support\View::escape($values['seats'] ?? '') ?>">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="doors">Portes</label>
-                    <input class="form-control" id="doors" name="doors" type="number" min="1" max="10" required
-                           value="<?= \Vroum\Support\View::escape($values['doors'] ?? '') ?>">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="transmission">Transmission</label>
-                    <select class="form-select" id="transmission" name="transmission" required>
-                        <?php foreach (['manuelle' => 'Manuelle', 'automatique' => 'Automatique'] as $value => $label): ?>
-                            <option value="<?= $value ?>" <?= ($values['transmission'] ?? '') === $value ? 'selected' : '' ?>>
-                                <?= $label ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="fuel">Carburant</label>
-                    <select class="form-select" id="fuel" name="fuel" required>
-                        <?php foreach (['essence', 'diesel', 'hybride', 'électrique'] as $value): ?>
-                            <option value="<?= \Vroum\Support\View::escape($value) ?>"
-                                <?= ($values['fuel'] ?? '') === $value ? 'selected' : '' ?>>
-                                <?= \Vroum\Support\View::escape(ucfirst($value)) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="luggage">Bagages</label>
-                    <input class="form-control" id="luggage" name="luggage" type="number" min="0" max="100" required
-                           value="<?= \Vroum\Support\View::escape($values['luggage'] ?? '') ?>">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="price_per_day">Prix par jour (€)</label>
-                    <input class="form-control" id="price_per_day" name="price_per_day" type="number" min="0" step="0.01" required
-                           value="<?= \Vroum\Support\View::escape(
-                               is_string($values['price_per_day'] ?? null)
-                                   ? $values['price_per_day']
-                                   : (isset($values['price_per_day'])
-                                       ? number_format((int) $values['price_per_day'] / 100, 2, '.', '')
-                                       : '')
-                           ) ?>">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="deposit_amount">Dépôt de garantie (€)</label>
-                    <input class="form-control" id="deposit_amount" name="deposit_amount" type="number" min="0" step="0.01" required
-                           value="<?= \Vroum\Support\View::escape(
-                               is_string($values['deposit_amount'] ?? null)
-                                   ? $values['deposit_amount']
-                                   : (isset($values['deposit_amount'])
-                                       ? number_format((int) $values['deposit_amount'] / 100, 2, '.', '')
-                                       : '')
-                           ) ?>">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="status">Statut</label>
-                    <select class="form-select" id="status" name="status" required>
-                        <?php foreach (['disponible' => 'Disponible', 'maintenance' => 'Maintenance', 'hors_service' => 'Hors service'] as $value => $label): ?>
-                            <option value="<?= $value ?>" <?= ($values['status'] ?? 'disponible') === $value ? 'selected' : '' ?>>
-                                <?= $label ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="image_path">Chemin de l’image</label>
-                    <input class="form-control" id="image_path" name="image_path" maxlength="500"
-                           value="<?= \Vroum\Support\View::escape($values['image_path'] ?? '') ?>">
-                </div>
+                <?php
+                $textInput('col-md-6', 'brand', 'Marque', 'maxlength="100" required', $values['brand'] ?? '');
+                $textInput('col-md-6', 'model', 'Modèle', 'maxlength="120" required', $values['model'] ?? '');
+                $selectInput('col-md-6', 'category_id', 'Catégorie', $categoryChoices, $values['category_id'] ?? '', 'Choisir une catégorie');
+                $textInput('col-md-6', 'plate_number', 'Immatriculation', 'maxlength="20" required', $values['plate_number'] ?? '');
+                $textInput('col-md-4', 'year', 'Année', 'type="number" min="1886" max="2100" required', $values['year'] ?? '');
+                $textInput('col-md-4', 'seats', 'Places', 'type="number" min="1" max="100" required', $values['seats'] ?? '');
+                $textInput('col-md-4', 'doors', 'Portes', 'type="number" min="1" max="10" required', $values['doors'] ?? '');
+                $selectInput('col-md-4', 'transmission', 'Transmission', ['manuelle' => 'Manuelle', 'automatique' => 'Automatique'], $values['transmission'] ?? '');
+                $selectInput('col-md-4', 'fuel', 'Carburant', ['essence' => 'Essence', 'diesel' => 'Diesel', 'hybride' => 'Hybride', 'électrique' => 'Électrique'], $values['fuel'] ?? '');
+                $textInput('col-md-4', 'luggage', 'Bagages', 'type="number" min="0" max="100" required', $values['luggage'] ?? '');
+                $textInput('col-md-4', 'price_per_day', 'Prix par jour (€)', 'type="number" min="0" step="0.01" required', $moneyValue($values['price_per_day'] ?? null));
+                $textInput('col-md-4', 'deposit_amount', 'Dépôt de garantie (€)', 'type="number" min="0" step="0.01" required', $moneyValue($values['deposit_amount'] ?? null));
+                $selectInput('col-md-4', 'status', 'Statut', ['disponible' => 'Disponible', 'maintenance' => 'Maintenance', 'hors_service' => 'Hors service'], $values['status'] ?? 'disponible');
+                $textInput('col-md-6', 'image_path', 'Chemin de l’image', 'maxlength="500"', $values['image_path'] ?? '');
+                ?>
                 <div class="col-md-6 form-check mt-5">
                     <input type="hidden" name="air_conditioning" value="0">
-                    <input class="form-check-input" id="air_conditioning" name="air_conditioning" type="checkbox"
-                           value="1" <?= (int) ($values['air_conditioning'] ?? 0) === 1 ? 'checked' : '' ?>>
+                    <input class="form-check-input<?= $invalid('air_conditioning') ?>" id="air_conditioning" name="air_conditioning" type="checkbox"
+                           value="1" <?= (int) ($values['air_conditioning'] ?? 0) === 1 ? 'checked' : '' ?><?= $aria('air_conditioning') ?>>
                     <label class="form-check-label" for="air_conditioning">Climatisation</label>
+                    <?php $fieldFeedback('air_conditioning'); ?>
                 </div>
                 <div class="col-12">
                     <label class="form-label" for="description">Description</label>
-                    <textarea class="form-control" id="description" name="description" maxlength="2000" rows="3"><?= \Vroum\Support\View::escape($values['description'] ?? '') ?></textarea>
+                    <textarea class="form-control<?= $invalid('description') ?>" id="description" name="description" maxlength="2000" rows="3"<?= $aria('description') ?>><?= \Vroum\Support\View::escape($values['description'] ?? '') ?></textarea>
+                    <?php $fieldFeedback('description'); ?>
                 </div>
                 <div class="col-12"><button class="btn btn-primary" type="submit" <?= empty($categories) ? 'disabled' : '' ?>>Enregistrer</button>
-                    <a class="btn btn-outline-secondary" href="/produits">Annuler</a></div>
+                    <a class="btn btn-outline-secondary" href="<?= \Vroum\Support\View::escape($isNew ? '/produits' : '/produits/' . (int) $recordId) ?>">Annuler</a></div>
             </form>
         <?php else: ?>
             <?php if ($isNew): ?>
@@ -457,22 +417,75 @@ $fieldError = static fn (string $field): ?string => is_string($fieldErrors[$fiel
                     })();
                 </script>
             <?php else: ?>
+                <?php
+                $persistedStatus = (string) ($record['persisted_status'] ?? $record['status'] ?? '');
+                $datesLocked = !in_array($persistedStatus, ['en_attente', 'confirmee'], true);
+                $lockAttribute = $datesLocked ? ' readonly' : '';
+                ?>
                 <form method="post" action="<?= $action ?>" class="row g-3">
                     <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                    <p>Réservation <?= \Vroum\Support\View::escape($record['reference'] ?? '') ?> ·
-                        <?= \Vroum\Support\View::escape($record['customer_name'] ?? '') ?></p>
-                    <div class="col-md-6">
-                        <label class="form-label" for="status">Statut</label>
-                        <select class="form-select" id="status" name="status" required>
-                            <?php foreach ($statuses as $key => $label): ?>
-                                <option value="<?= $key ?>" <?= ($values['status'] ?? '') === $key ? 'selected' : '' ?>>
-                                    <?= $label ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                    <div class="col-12">
+                        <p class="mb-1">Réservation <strong><?= \Vroum\Support\View::escape($record['reference'] ?? '') ?></strong>
+                            · <?= \Vroum\Support\View::escape($record['customer_name'] ?? '') ?></p>
+                        <?php if (!empty($record['lines'])): ?>
+                            <p class="mb-1 text-muted">Voitures :
+                                <?= \Vroum\Support\View::escape(implode(', ', array_column($record['lines'], 'name'))) ?></p>
+                        <?php endif; ?>
+                        <p class="mb-0 text-muted">Total actuel :
+                            <?= number_format((int) ($record['total_cents'] ?? 0) / 100, 2, ',', ' ') ?> €
+                            (recalculé à l’enregistrement si les dates changent).</p>
                     </div>
+                    <?php if ($datesLocked): ?>
+                        <div class="col-12">
+                            <div class="alert alert-secondary mb-0" role="status">
+                                Les dates et les lieux ne peuvent plus être modifiés pour une réservation
+                                <?= \Vroum\Support\View::escape($statuses[$persistedStatus] ?? $persistedStatus) ?>.
+                            </div>
+                        </div>
+                    <?php endif; ?>
+                    <div class="col-md-6">
+                        <label class="form-label" for="pickup_date">Date de départ</label>
+                        <input class="form-control<?= $invalid('pickup_date') ?>" id="pickup_date" name="pickup_date"
+                               type="date" required<?= $lockAttribute ?><?= $aria('pickup_date') ?>
+                               value="<?= \Vroum\Support\View::escape($values['pickup_date'] ?? '') ?>">
+                        <?php $fieldFeedback('pickup_date'); ?>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="return_date">Date de retour</label>
+                        <input class="form-control<?= $invalid('return_date') ?>" id="return_date" name="return_date"
+                               type="date" required<?= $lockAttribute ?><?= $aria('return_date') ?>
+                               value="<?= \Vroum\Support\View::escape($values['return_date'] ?? '') ?>">
+                        <?php $fieldFeedback('return_date'); ?>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="pickup_location">Lieu de départ</label>
+                        <input class="form-control<?= $invalid('pickup_location') ?>" id="pickup_location" name="pickup_location"
+                               maxlength="250" required<?= $lockAttribute ?><?= $aria('pickup_location') ?>
+                               value="<?= \Vroum\Support\View::escape($values['pickup_location'] ?? '') ?>">
+                        <?php $fieldFeedback('pickup_location'); ?>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="return_location">Lieu de retour</label>
+                        <input class="form-control<?= $invalid('return_location') ?>" id="return_location" name="return_location"
+                               maxlength="250" required<?= $lockAttribute ?><?= $aria('return_location') ?>
+                               value="<?= \Vroum\Support\View::escape($values['return_location'] ?? '') ?>">
+                        <?php $fieldFeedback('return_location'); ?>
+                    </div>
+                    <?php if ($isManager): ?>
+                        <div class="col-md-6">
+                            <label class="form-label" for="status">Statut</label>
+                            <select class="form-select<?= $invalid('status') ?>" id="status" name="status" required<?= $aria('status') ?>>
+                                <?php foreach ($statuses as $key => $label): ?>
+                                    <option value="<?= $key ?>" <?= ($values['status'] ?? '') === $key ? 'selected' : '' ?>>
+                                        <?= $label ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php $fieldFeedback('status'); ?>
+                        </div>
+                    <?php endif; ?>
                     <div class="col-12"><button class="btn btn-primary" type="submit">Enregistrer</button>
-                        <a class="btn btn-outline-secondary" href="/commandes">Annuler</a></div>
+                        <a class="btn btn-outline-secondary" href="<?= \Vroum\Support\View::escape('/commandes/' . (int) $recordId) ?>">Annuler</a></div>
                 </form>
             <?php endif; ?>
         <?php endif; ?>

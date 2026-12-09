@@ -26,6 +26,12 @@ $users->create('Utilisateur A', 'user-a@example.test', $hash);
 $users->create('Utilisateur B', 'user-b@example.test', $hash);
 $userA = $users->findByEmail('user-a@example.test');
 $userB = $users->findByEmail('user-b@example.test');
+$users->create('Gestionnaire', 'manager@example.test', $hash);
+$manager = $users->findByEmail('manager@example.test');
+if ($manager === null || !$users->updateRole((int) $manager['id'], 'gestionnaire')) {
+    throw new RuntimeException('Le gestionnaire de test n’est pas disponible.');
+}
+$manager = $users->findByEmail('manager@example.test');
 if ($userA === null || $userB === null) {
     throw new RuntimeException('Les utilisateurs de test ne sont pas disponibles.');
 }
@@ -204,8 +210,13 @@ if (!$service->restore('orders', $orderId, $userA) || $service->find('orders', $
 
 $service->update('orders', $orderId, ['status' => 'confirmee'], $userA);
 $updated = $service->find('orders', $orderId, $userA);
+if ($updated === null || $updated['status'] !== 'en_attente') {
+    throw new RuntimeException('Un client a pu changer lui-même le statut de sa réservation.');
+}
+$service->update('orders', $orderId, ['status' => 'confirmee'], $manager);
+$updated = $service->find('orders', $orderId, $manager);
 if ($updated === null || $updated['status'] !== 'confirmee') {
-    throw new RuntimeException('La mise à jour du statut de commande a échoué.');
+    throw new RuntimeException('La mise à jour du statut de commande par un gestionnaire a échoué.');
 }
 if (!$service->update('customers', (int) $customerA['id'], [
     'name' => 'Garage A modifié',

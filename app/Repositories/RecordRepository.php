@@ -68,10 +68,13 @@ final class RecordRepository
                 FROM order_line ol
                 JOIN "order" o ON o.id = ol.order_id
                 WHERE ol.product_id = p.id
+                  AND ol.released_at IS NULL
                   AND o.supprime_le IS NULL
                   AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
-                  AND :filter_start < o.return_date
-                  AND :filter_end > o.pickup_date
+                  AND (
+                      o.status IN (\'confirmee\', \'en_cours\')
+                      OR (:filter_start < o.return_date AND :filter_end > o.pickup_date)
+                  )
             )';
             $parameters[':filter_start'] = $periodStart;
             $parameters[':filter_end'] = $periodEnd;
@@ -105,10 +108,16 @@ final class RecordRepository
                         FROM order_line availability_line
                         JOIN "order" availability_order ON availability_order.id = availability_line.order_id
                         WHERE availability_line.product_id = p.id
+                          AND availability_line.released_at IS NULL
                           AND availability_order.supprime_le IS NULL
                           AND availability_order.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
-                          AND :availability_start < availability_order.return_date
-                          AND :availability_end > availability_order.pickup_date
+                          AND (
+                              availability_order.status IN (\'confirmee\', \'en_cours\')
+                              OR (
+                                  :availability_start < availability_order.return_date
+                                  AND :availability_end > availability_order.pickup_date
+                              )
+                          )
                     ) THEN 1 ELSE 0 END AS is_available_period
              FROM product p
              JOIN category cat ON cat.id = p.category_id
@@ -151,6 +160,12 @@ final class RecordRepository
         }
         if ($entity === 'orders' && !$trashOnly) {
             $where[] = 'c.supprime_le IS NULL';
+            if ($ownerId !== null) {
+                $where[] = 'o.customer_hidden_at IS NULL';
+            }
+        }
+        if ($entity === 'orders' && !empty($filters['history'])) {
+            $where[] = 'o.status IN (\'terminee\', \'annulee\')';
         }
 
         $query = trim((string) ($filters['q'] ?? ''));
@@ -247,10 +262,13 @@ final class RecordRepository
             FROM order_line ol
             JOIN "order" o ON o.id = ol.order_id
             WHERE ol.product_id = p.id
+              AND ol.released_at IS NULL
               AND o.supprime_le IS NULL
               AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
-              AND :availability_start < o.return_date
-              AND :availability_end > o.pickup_date
+              AND (
+                  o.status IN (\'confirmee\', \'en_cours\')
+                  OR (:availability_start < o.return_date AND :availability_end > o.pickup_date)
+              )
         )';
         $availabilityStart = (string) $filters['availability_start'];
         $availabilityEnd = (string) $filters['availability_end'];
@@ -324,6 +342,9 @@ final class RecordRepository
         }
         if ($entity === 'orders') {
             $where[] = 'c.supprime_le IS NULL';
+            if ($ownerId !== null) {
+                $where[] = 'o.customer_hidden_at IS NULL';
+            }
         }
 
         $statement = $this->pdo->prepare(
@@ -364,10 +385,11 @@ final class RecordRepository
     public function vehicleReservations(int $id, string $today): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT o.pickup_date, o.return_date
+            'SELECT o.pickup_date, o.return_date, o.status, o.status
              FROM order_line ol
              JOIN "order" o ON o.id = ol.order_id
              WHERE ol.product_id = :product_id
+               AND ol.released_at IS NULL
                AND o.supprime_le IS NULL
                AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
                AND o.return_date > :today
@@ -473,10 +495,13 @@ final class RecordRepository
                    FROM order_line ol
                    JOIN "order" o ON o.id = ol.order_id
                    WHERE ol.product_id = p.id
+                     AND ol.released_at IS NULL
                      AND o.supprime_le IS NULL
                      AND o.status IN (\'en_attente\', \'confirmee\', \'en_cours\')
-                     AND o.pickup_date <= :today_start
-                     AND o.return_date > :today_end
+                     AND (
+                         o.status IN (\'confirmee\', \'en_cours\')
+                         OR (o.pickup_date <= :today_start AND o.return_date > :today_end)
+                     )
                )
              ORDER BY p.brand, p.model'
         );
@@ -528,6 +553,101 @@ final class RecordRepository
         $statement->execute([':status' => $status, ':id' => $id]);
 
         return $statement->rowCount() === 1;
+    }
+
+    public function releaseVehicleReservations(int $productId): void
+    {
+        $release = $this->pdo->prepare(
+            'UPDATE order_line
+             SET released_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+             WHERE product_id = :product_id
+               AND released_at IS NULL
+               AND order_id IN (
+                   SELECT id FROM "order"
+                   WHERE supprime_le IS NULL
+                     AND status IN (\'en_attente\', \'confirmee\', \'en_cours\')
+               )'
+        );
+        $release->execute([':product_id' => $productId]);
+
+        $this->pdo->prepare(
+            'UPDATE "order"
+             SET customer_hidden_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\'),
+                 status = CASE WHEN status = \'en_attente\' THEN \'annulee\' ELSE \'terminee\' END,
+                 updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+             WHERE supprime_le IS NULL
+               AND customer_hidden_at IS NULL
+               AND status IN (\'en_attente\', \'confirmee\', \'en_cours\')
+               AND NOT EXISTS (
+                   SELECT 1 FROM order_line
+                   WHERE order_line.order_id = "order".id
+                     AND order_line.released_at IS NULL
+               )
+               AND EXISTS (
+                   SELECT 1 FROM order_line
+                   WHERE order_line.order_id = "order".id
+                     AND order_line.product_id = :product_id
+               )'
+        )->execute([':product_id' => $productId]);
+    }
+
+    public function completeOrder(int $id, ?int $ownerId): bool
+    {
+        $transactionStarted = false;
+        try {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+            $transactionStarted = true;
+
+            $order = $this->find('orders', $id, $ownerId);
+            if ($order === null || !in_array($order['status'], ['en_attente', 'confirmee', 'en_cours'], true)) {
+                $this->pdo->exec('ROLLBACK');
+                $transactionStarted = false;
+
+                return false;
+            }
+
+            $releaseLines = $this->pdo->prepare(
+                'UPDATE order_line
+                 SET released_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+                 WHERE order_id = :order_id AND released_at IS NULL'
+            );
+            $releaseLines->execute([':order_id' => $id]);
+
+            $makeVehiclesAvailable = $this->pdo->prepare(
+                'UPDATE product
+                 SET status = \'disponible\'
+                 WHERE supprime_le IS NULL
+                   AND id IN (
+                       SELECT product_id FROM order_line WHERE order_id = :order_id
+                   )'
+            );
+            $makeVehiclesAvailable->execute([':order_id' => $id]);
+
+            $update = $this->pdo->prepare(
+                'UPDATE "order"
+                 SET status = \'terminee\',
+                     customer_hidden_at = COALESCE(
+                         customer_hidden_at,
+                         strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+                     ),
+                     updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+                 WHERE id = :id AND supprime_le IS NULL'
+            );
+            $update->execute([':id' => $id]);
+            if ($update->rowCount() !== 1) {
+                throw new RuntimeException('La réservation n’a pas pu être terminée.');
+            }
+
+            $this->pdo->exec('COMMIT');
+            $transactionStarted = false;
+
+            return true;
+        } catch (\Throwable $exception) {
+            if ($transactionStarted) {
+                $this->pdo->exec('ROLLBACK');
+            }
+            throw $exception;
+        }
     }
 
     public function transaction(callable $callback): mixed
@@ -766,6 +886,70 @@ final class RecordRepository
         return $statement->rowCount() === 1;
     }
 
+    /**
+     * Modifie une réservation dans une transaction (BEGIN IMMEDIATE) : la lecture de l'état
+     * actuel, le contrôle de disponibilité fait par $resolve et l'écriture ne peuvent pas être
+     * séparés par une autre écriture. $resolve reçoit la réservation actuelle (avec ses lignes)
+     * et retourne les nouvelles valeurs ; s'il lève une exception, rien n'est écrit.
+     *
+     * @param callable(array): array{status: string, pickup_date: string, return_date: string,
+     *     pickup_location: string, return_location: string} $resolve
+     */
+    public function updateOrder(int $id, ?int $ownerId, callable $resolve): bool
+    {
+        $transactionStarted = false;
+        try {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+            $transactionStarted = true;
+
+            $current = $this->find('orders', $id, $ownerId);
+            if ($current === null) {
+                $this->pdo->exec('ROLLBACK');
+                $transactionStarted = false;
+
+                return false;
+            }
+
+            $changes = $resolve($current);
+            $statement = $this->pdo->prepare(
+                'UPDATE "order"
+                 SET status = :status, pickup_date = :pickup_date, return_date = :return_date,
+                     pickup_location = :pickup_location, return_location = :return_location,
+                     updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+                 WHERE id = :id AND supprime_le IS NULL'
+            );
+            $statement->execute([
+                ':status' => $changes['status'],
+                ':pickup_date' => $changes['pickup_date'],
+                ':return_date' => $changes['return_date'],
+                ':pickup_location' => $changes['pickup_location'],
+                ':return_location' => $changes['return_location'],
+                ':id' => $id,
+            ]);
+            if ($statement->rowCount() !== 1) {
+                throw new RuntimeException('La réservation n’a pas pu être modifiée.');
+            }
+
+            // Le trigger order_dates_total_update recalcule déjà le total ; on le refait
+            // explicitement pour ne pas dépendre de la présence du trigger en base.
+            $this->pdo->prepare(
+                'UPDATE "order"
+                 SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = :order_id)
+                 WHERE id = :id'
+            )->execute([':order_id' => $id, ':id' => $id]);
+
+            $this->pdo->exec('COMMIT');
+            $transactionStarted = false;
+
+            return true;
+        } catch (\Throwable $exception) {
+            if ($transactionStarted) {
+                $this->pdo->exec('ROLLBACK');
+            }
+            throw $exception;
+        }
+    }
+
     public function updateOrderStatus(int $id, string $status, ?int $ownerId): bool
     {
         $statement = $this->pdo->prepare(
@@ -838,7 +1022,9 @@ final class RecordRepository
 
     public function dashboard(?int $ownerId): array
     {
-        $ownerFilter = $ownerId === null ? '' : ' AND c.user_id = :owner_id';
+        $ownerFilter = $ownerId === null
+            ? ''
+            : ' AND c.user_id = :owner_id AND o.customer_hidden_at IS NULL';
         $statement = $this->pdo->prepare(
             'SELECT COUNT(*) AS order_count,
                     COALESCE(SUM(CASE WHEN date(o.ordered_at) = date(\'now\') THEN 1 ELSE 0 END), 0) AS today_count,
@@ -871,7 +1057,7 @@ final class RecordRepository
     {
         $statement = $this->pdo->prepare(
             'SELECT line.product_id, line.product_name_snapshot AS name,
-                    line.quantity, line.unit_price_cents,
+                    line.quantity, line.unit_price_cents, line.released_at,
                     COALESCE((
                         SELECT GROUP_CONCAT(rental.name, \', \')
                         FROM order_line_rental_option AS selected

@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS "order" (
     total_cents INTEGER NOT NULL DEFAULT 0
         CHECK (typeof(total_cents) = 'integer' AND total_cents >= 0),
     supprime_le TEXT,
+    customer_hidden_at TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     CHECK (
@@ -134,6 +135,7 @@ CREATE TABLE IF NOT EXISTS order_line (
         CHECK (typeof(quantity) = 'integer' AND quantity > 0),
     unit_price_cents INTEGER NOT NULL
         CHECK (typeof(unit_price_cents) = 'integer' AND unit_price_cents >= 0),
+    released_at TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (order_id, product_id),
     FOREIGN KEY (order_id) REFERENCES "order" (id) ON DELETE CASCADE,

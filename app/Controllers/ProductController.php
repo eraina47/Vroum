@@ -113,9 +113,17 @@ final class ProductController
                 'pickup_date' => $this->formatDate($period['pickup_date']),
                 'return_date' => $this->formatDate($period['return_date']),
             ];
-            if ($period['pickup_date'] <= $todayString && $period['return_date'] > $todayString) {
+            if (
+                in_array($period['status'], ['confirmee', 'en_cours'], true)
+                || (
+                    $period['pickup_date'] <= $todayString
+                    && $period['return_date'] > $todayString
+                )
+            ) {
                 $isAvailable = false;
-                $unavailableReason = 'Ce véhicule est déjà réservé pour la période en cours.';
+                $unavailableReason = in_array($period['status'], ['confirmee', 'en_cours'], true)
+                    ? 'Ce véhicule est déjà réservé. Un gestionnaire doit le remettre disponible.'
+                    : 'Ce véhicule est déjà réservé pour la période en cours.';
             }
         }
 
@@ -181,7 +189,12 @@ final class ProductController
             }
         }
 
-        header('Location: /voitures/' . (int) $productId, true, 303);
+        $returnToHome = ($_POST['return'] ?? null) === 'home';
+        header(
+            'Location: ' . ($returnToHome ? '/accueil' : '/voitures/' . (int) $productId),
+            true,
+            303
+        );
         exit;
     }
 

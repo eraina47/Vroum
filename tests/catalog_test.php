@@ -87,7 +87,9 @@ if (
     || !str_contains($home, 'Disponible')
     || !str_contains($home, 'Indisponible')
     || !str_contains($home, 'En maintenance')
-    || !str_contains($home, 'Louée jusqu’au ' . $today->modify('+3 days')->format('d/m/Y'))
+    || !str_contains($home, 'Rendre disponible')
+    || !str_contains($home, 'action="/voitures/' . $productIds[1] . '/disponibilite"')
+    || str_contains($home, 'Rendre indisponible')
     || substr_count($home, 'Voir / Réserver') !== 3
     || str_contains($home, 'href="/catalogue"')
     || !str_contains($home, 'action="/accueil"')
@@ -255,6 +257,73 @@ if (
     || !str_contains($unavailableSearch, 'Réinitialiser la recherche')
 ) {
     throw new RuntimeException('La disponibilité sur la période ou le message sans résultat est incorrect.');
+}
+
+$productController = new ProductController(
+    new RecordService(new RecordRepository($pdo), new AvailabilityService($pdo))
+);
+$recordService = new RecordService(new RecordRepository($pdo), new AvailabilityService($pdo));
+$_GET = [];
+$_SESSION = [
+    'current_user' => [
+        'id' => 7,
+        'display_name' => 'Gestionnaire test',
+        'role' => 'gestionnaire',
+    ],
+];
+$detailForm = static function (string $html, int $productId): string {
+    $pattern = '~<form[^>]*action="/voitures/' . $productId
+        . '/disponibilite"[^>]*>.*?</form>~s';
+    if (preg_match($pattern, $html, $matches) !== 1) {
+        throw new RuntimeException('Le formulaire de disponibilité est absent de la fiche véhicule.');
+    }
+
+    return $matches[0];
+};
+$managedProductId = $productIds[2];
+ob_start();
+$productController->vehicleDetail((string) $managedProductId);
+$detail = (string) ob_get_clean();
+if (
+    !str_contains($detailForm($detail, $managedProductId), 'name="availability" value="unavailable"')
+    || !str_contains($detailForm($detail, $managedProductId), '>Indisponible</button>')
+) {
+    throw new RuntimeException('La fiche ne permet pas de rendre indisponible une voiture disponible.');
+}
+
+if ($recordService->setVehicleAvailability($managedProductId, false) !== null) {
+    throw new RuntimeException('La voiture ne peut pas être rendue indisponible.');
+}
+ob_start();
+$controller->home();
+$home = (string) ob_get_clean();
+ob_start();
+$productController->vehicleDetail((string) $managedProductId);
+$detail = (string) ob_get_clean();
+if (
+    !str_contains($detailForm($home, $managedProductId), 'name="availability" value="available"')
+    || !str_contains($detailForm($detail, $managedProductId), 'name="availability" value="available"')
+) {
+    throw new RuntimeException('L’accueil et la fiche ne reflètent pas l’indisponibilité du véhicule.');
+}
+
+if ($recordService->setVehicleAvailability($managedProductId, true) !== null) {
+    throw new RuntimeException('La voiture ne peut pas être rendue disponible.');
+}
+ob_start();
+$controller->home();
+$home = (string) ob_get_clean();
+ob_start();
+$productController->vehicleDetail((string) $managedProductId);
+$detail = (string) ob_get_clean();
+if (
+    preg_match(
+        '~<form[^>]*action="/voitures/' . $managedProductId . '/disponibilite"~',
+        $home
+    ) === 1
+    || !str_contains($detailForm($detail, $managedProductId), 'name="availability" value="unavailable"')
+) {
+    throw new RuntimeException('L’accueil affiche une action indisponibilité ou la fiche a un état incorrect.');
 }
 
 echo "Tests du catalogue et de l’accueil réussis.\n";

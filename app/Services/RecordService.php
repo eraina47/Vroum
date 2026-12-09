@@ -83,22 +83,9 @@ final class RecordService
             return null;
         }
 
-        $current = $this->records->activeOrdersForProductOnDate($id, gmdate('Y-m-d'));
-        foreach ($current as $order) {
-            if ((int) $order['line_count'] > 1) {
-                return 'Ce véhicule fait partie d’une réservation de plusieurs voitures en cours : '
-                    . 'terminez ou refusez cette réservation depuis la page Réservations.';
-            }
-        }
-
-        $this->records->transaction(function () use ($id, $current): void {
+        $this->records->transaction(function () use ($id): void {
             $this->records->setProductStatus($id, 'disponible');
-            foreach ($current as $order) {
-                $this->records->setOrderStatusById(
-                    (int) $order['id'],
-                    $order['status'] === 'en_attente' ? 'annulee' : 'terminee'
-                );
-            }
+            $this->records->releaseVehicleReservations($id);
         });
 
         return null;
@@ -174,19 +161,152 @@ final class RecordService
                 $this->ownerId($user)
             ),
             'products' => $this->records->updateProduct($id, $this->productData($input, $id)),
-            'orders' => $this->records->updateOrderStatus(
-                $id,
-                $this->orderStatus($input['status'] ?? null),
-                $this->ownerId($user)
-            ),
+            'orders' => $this->updateOrder($id, $input, $user),
             default => throw new InvalidArgumentException('Type de fiche inconnu.'),
         };
+    }
+
+    /**
+     * Modifie statut, dates et lieux d'une réservation. Les champs absents de $input gardent leur
+     * valeur. Le contrôle de disponibilité (en excluant la réservation elle-même) est exécuté dans
+     * la transaction de updateOrder ; le total est recalculé à l'écriture des dates.
+     */
+    private function updateOrder(int $id, array $input, ?array $user): bool
+    {
+        $isManager = Permissions::canAccessAllRecords($user['role'] ?? null);
+
+        return $this->records->updateOrder(
+            $id,
+            $this->ownerId($user),
+            function (array $current) use ($id, $input, $isManager): array {
+                $value = static fn (string $key): mixed => array_key_exists($key, $input)
+                    ? $input[$key]
+                    : $current[$key];
+                $activeStatuses = ['en_attente', 'confirmee', 'en_cours'];
+                $editableStatuses = ['en_attente', 'confirmee'];
+
+                // Seul un gestionnaire change le statut (le client ne peut pas se confirmer lui-même).
+                $status = $isManager && array_key_exists('status', $input)
+                    ? $this->orderStatus($input['status'])
+                    : (string) $current['status'];
+
+                $pickupDate = $this->orderDate(
+                    $value('pickup_date'),
+                    'pickup_date',
+                    'Saisissez une date de départ valide.'
+                );
+                $returnDate = $this->orderDate(
+                    $value('return_date'),
+                    'return_date',
+                    'Saisissez une date de retour valide.'
+                );
+                $pickupLocation = $this->orderText(
+                    $value('pickup_location'),
+                    'pickup_location',
+                    'Le lieu de départ est obligatoire.'
+                );
+                $returnLocation = $this->orderText(
+                    $value('return_location'),
+                    'return_location',
+                    'Le lieu de retour est obligatoire.'
+                );
+
+                $datesChanged = $pickupDate !== $current['pickup_date']
+                    || $returnDate !== $current['return_date'];
+                $locationsChanged = $pickupLocation !== $current['pickup_location']
+                    || $returnLocation !== $current['return_location'];
+
+                $hasReleasedLine = count(array_filter(
+                    $current['lines'],
+                    static fn (array $line): bool => $line['released_at'] !== null
+                )) > 0;
+                if ($datesChanged && $hasReleasedLine) {
+                    throw new FieldValidationException(
+                        'pickup_date',
+                        'Les dates ne peuvent plus changer après la libération d’une voiture.'
+                    );
+                }
+
+                if (($datesChanged || $locationsChanged)
+                    && !in_array($current['status'], $editableStatuses, true)
+                ) {
+                    throw new FieldValidationException(
+                        'pickup_date',
+                        'Cette réservation ne peut plus être modifiée (statut : '
+                        . $this->orderStatusLabel((string) $current['status']) . ').'
+                    );
+                }
+                if ($pickupDate !== $current['pickup_date']) {
+                    $today = (new \DateTimeImmutable('today', new \DateTimeZone('UTC')))->format('Y-m-d');
+                    if ($pickupDate < $today) {
+                        throw new FieldValidationException(
+                            'pickup_date',
+                            'La date de départ ne peut pas être antérieure à aujourd’hui.'
+                        );
+                    }
+                }
+                if ($returnDate <= $pickupDate) {
+                    throw new FieldValidationException(
+                        'return_date',
+                        'La date de retour doit être postérieure à la date de départ.'
+                    );
+                }
+
+                // Une réservation qui redevient active (ex. annulée -> en attente) bloque à nouveau
+                // la voiture : même contrôle que pour un changement de dates.
+                $reactivated = !in_array($current['status'], $activeStatuses, true)
+                    && in_array($status, $activeStatuses, true);
+                if (($datesChanged || $reactivated) && in_array($status, $activeStatuses, true)) {
+                    foreach ($current['lines'] as $line) {
+                        if ($line['released_at'] !== null) {
+                            continue;
+                        }
+                        if (!$this->availability->isAvailable(
+                            (int) $line['product_id'],
+                            $pickupDate,
+                            $returnDate,
+                            $id
+                        )) {
+                            throw new FieldValidationException(
+                                'pickup_date',
+                                $line['name'] . ' n’est pas disponible sur ces dates.'
+                            );
+                        }
+                    }
+                }
+
+                return [
+                    'status' => $status,
+                    'pickup_date' => $pickupDate,
+                    'return_date' => $returnDate,
+                    'pickup_location' => $pickupLocation,
+                    'return_location' => $returnLocation,
+                ];
+            }
+        );
+    }
+
+    private function orderStatusLabel(string $status): string
+    {
+        return [
+            'en_attente' => 'en attente',
+            'confirmee' => 'confirmée',
+            'en_cours' => 'en cours',
+            'terminee' => 'terminée',
+            'annulee' => 'annulée',
+        ][$status] ?? $status;
     }
 
     public function softDelete(string $entity, int $id, ?array $user): bool
     {
         return $this->find($entity, $id, $user) !== null
             && $this->records->softDelete($entity, $id, $this->ownerId($user));
+    }
+
+    public function finishOrder(int $id, ?array $user): bool
+    {
+        return Permissions::allows($user['role'] ?? null, 'orders.modify')
+            && $this->records->completeOrder($id, $this->ownerId($user));
     }
 
     public function restore(string $entity, int $id, ?array $user): bool
@@ -237,53 +357,84 @@ final class RecordService
 
     private function productData(array $input, ?int $exceptId = null): array
     {
-        $categoryId = $this->positiveInteger($input['category_id'] ?? null, 'Choisissez une catégorie.');
-        $pricePerDay = $this->priceCents($input['price_per_day'] ?? null);
-        $depositAmount = $this->priceCents($input['deposit_amount'] ?? null);
-        $plateNumber = $this->requiredText($input, 'plate_number', 20, 'La plaque d’immatriculation est obligatoire.');
+        $categoryId = $this->positiveInteger(
+            $input['category_id'] ?? null,
+            'Choisissez une catégorie.',
+            'category_id'
+        );
+        $pricePerDay = $this->priceCents($input['price_per_day'] ?? null, 'price_per_day');
+        $depositAmount = $this->priceCents($input['deposit_amount'] ?? null, 'deposit_amount');
+        $plateNumber = $this->requiredText(
+            $input,
+            'plate_number',
+            20,
+            'La plaque d’immatriculation est obligatoire.',
+            true
+        );
         if (!$this->records->categoryExists($categoryId)) {
-            throw new InvalidArgumentException('La catégorie choisie est introuvable.');
+            $this->fail('La catégorie choisie est introuvable.', 'category_id');
         }
         if ($this->records->plateNumberExists($plateNumber, $exceptId)) {
-            throw new InvalidArgumentException('Cette plaque d’immatriculation est déjà utilisée.');
+            $this->fail('Cette plaque d’immatriculation est déjà utilisée.', 'plate_number');
         }
         $transmission = $this->enumValue(
             $input['transmission'] ?? null,
             ['manuelle', 'automatique'],
-            'Choisissez une transmission valide.'
+            'Choisissez une transmission valide.',
+            'transmission'
         );
         $fuel = $this->enumValue(
             $input['fuel'] ?? null,
             ['essence', 'diesel', 'hybride', 'électrique'],
-            'Choisissez un carburant valide.'
+            'Choisissez un carburant valide.',
+            'fuel'
         );
         $status = $this->enumValue(
             $input['status'] ?? 'disponible',
             ['disponible', 'maintenance', 'hors_service'],
-            'Choisissez un statut valide.'
+            'Choisissez un statut valide.',
+            'status'
         );
         $airConditioning = $input['air_conditioning'] ?? null;
         if (!is_string($airConditioning) || !in_array($airConditioning, ['0', '1'], true)) {
-            throw new InvalidArgumentException('Indiquez si le véhicule dispose de la climatisation.');
+            $this->fail('Indiquez si le véhicule dispose de la climatisation.', 'air_conditioning');
         }
 
         return [
             'category_id' => $categoryId,
-            'brand' => $this->requiredText($input, 'brand', 100, 'La marque du véhicule est obligatoire.'),
-            'model' => $this->requiredText($input, 'model', 120, 'Le modèle du véhicule est obligatoire.'),
-            'year' => $this->integerRange($input['year'] ?? null, 1886, 2100, 'Saisissez une année valide.'),
-            'seats' => $this->integerRange($input['seats'] ?? null, 1, 100, 'Saisissez un nombre de places valide.'),
+            'brand' => $this->requiredText($input, 'brand', 100, 'La marque du véhicule est obligatoire.', true),
+            'model' => $this->requiredText($input, 'model', 120, 'Le modèle du véhicule est obligatoire.', true),
+            'year' => $this->integerRange($input['year'] ?? null, 1886, 2100, 'Saisissez une année valide.', 'year'),
+            'seats' => $this->integerRange(
+                $input['seats'] ?? null,
+                1,
+                100,
+                'Saisissez un nombre de places valide.',
+                'seats'
+            ),
             'transmission' => $transmission,
             'fuel' => $fuel,
-            'doors' => $this->integerRange($input['doors'] ?? null, 1, 10, 'Saisissez un nombre de portes valide.'),
-            'luggage' => $this->integerRange($input['luggage'] ?? null, 0, 100, 'Saisissez une capacité de bagages valide.'),
+            'doors' => $this->integerRange(
+                $input['doors'] ?? null,
+                1,
+                10,
+                'Saisissez un nombre de portes valide.',
+                'doors'
+            ),
+            'luggage' => $this->integerRange(
+                $input['luggage'] ?? null,
+                0,
+                100,
+                'Saisissez une capacité de bagages valide.',
+                'luggage'
+            ),
             'air_conditioning' => (int) $airConditioning,
             'price_per_day' => $pricePerDay,
             'deposit_amount' => $depositAmount,
-            'image_path' => $this->optionalText($input, 'image_path', 500),
+            'image_path' => $this->optionalText($input, 'image_path', 500, true),
             'status' => $status,
             'plate_number' => $plateNumber,
-            'description' => $this->optionalText($input, 'description', 2000),
+            'description' => $this->optionalText($input, 'description', 2000, true),
         ];
     }
 
@@ -454,81 +605,104 @@ final class RecordService
     {
         $allowed = ['en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee'];
         if (!is_string($status) || !in_array($status, $allowed, true)) {
-            throw new InvalidArgumentException('Choisissez un statut de commande valide.');
+            throw new FieldValidationException('status', 'Choisissez un statut de commande valide.');
         }
 
         return $status;
     }
 
-    private function requiredText(array $input, string $key, int $maxLength, string $message): string
-    {
+    private function requiredText(
+        array $input,
+        string $key,
+        int $maxLength,
+        string $message,
+        bool $asFieldError = false
+    ): string {
         $value = $input[$key] ?? null;
         if (!is_string($value)) {
-            throw new InvalidArgumentException($message);
+            $this->fail($message, $asFieldError ? $key : null);
         }
         $value = trim($value);
         if ($value === '' || mb_strlen($value, 'UTF-8') > $maxLength) {
-            throw new InvalidArgumentException($message);
+            $this->fail($message, $asFieldError ? $key : null);
         }
 
         return $value;
     }
 
-    private function optionalText(array $input, string $key, int $maxLength): ?string
-    {
+    private function optionalText(
+        array $input,
+        string $key,
+        int $maxLength,
+        bool $asFieldError = false
+    ): ?string {
         $value = $input[$key] ?? '';
         if (!is_string($value)) {
-            throw new InvalidArgumentException('Un champ de formulaire est invalide.');
+            $this->fail('Un champ de formulaire est invalide.', $asFieldError ? $key : null);
         }
         $value = trim($value);
         if (mb_strlen($value, 'UTF-8') > $maxLength) {
-            throw new InvalidArgumentException('Un champ dépasse la longueur maximale autorisée.');
+            $this->fail('Un champ dépasse la longueur maximale autorisée.', $asFieldError ? $key : null);
         }
 
         return $value === '' ? null : $value;
     }
 
-    private function positiveInteger(mixed $value, string $message): int
+    private function positiveInteger(mixed $value, string $message, ?string $field = null): int
     {
         $integer = filter_var($value, FILTER_VALIDATE_INT);
         if ($integer === false || $integer < 1) {
-            throw new InvalidArgumentException($message);
+            $this->fail($message, $field);
         }
 
         return $integer;
     }
 
-    private function priceCents(mixed $value): int
+    private function priceCents(mixed $value, ?string $field = null): int
     {
+        $message = 'Saisissez un montant positif ou nul avec au plus deux décimales.';
         if (!is_string($value) && !is_int($value) && !is_float($value)) {
-            throw new InvalidArgumentException('Saisissez un montant positif ou nul avec au plus deux décimales.');
+            $this->fail($message, $field);
         }
         $value = trim((string) $value);
         if (preg_match('/\A(?:0|[1-9][0-9]{0,7})(?:\.([0-9]{1,2}))?\z/', $value, $matches) !== 1) {
-            throw new InvalidArgumentException('Saisissez un montant positif ou nul avec au plus deux décimales.');
+            $this->fail($message, $field);
         }
         [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
 
         return ((int) $whole * 100) + (int) str_pad($fraction, 2, '0');
     }
 
-    private function enumValue(mixed $value, array $allowed, string $message): string
+    private function enumValue(mixed $value, array $allowed, string $message, ?string $field = null): string
     {
         if (!is_string($value) || !in_array($value, $allowed, true)) {
-            throw new InvalidArgumentException($message);
+            $this->fail($message, $field);
         }
 
         return $value;
     }
 
-    private function integerRange(mixed $value, int $minimum, int $maximum, string $message): int
-    {
+    private function integerRange(
+        mixed $value,
+        int $minimum,
+        int $maximum,
+        string $message,
+        ?string $field = null
+    ): int {
         $integer = filter_var($value, FILTER_VALIDATE_INT);
         if ($integer === false || $integer < $minimum || $integer > $maximum) {
-            throw new InvalidArgumentException($message);
+            $this->fail($message, $field);
         }
 
         return $integer;
+    }
+
+    /** Lève une erreur rattachée à un champ du formulaire si $field est fourni. */
+    private function fail(string $message, ?string $field = null): never
+    {
+        throw $field === null
+            ? new InvalidArgumentException($message)
+            : new FieldValidationException($field, $message);
     }
 
     private function isoDate(mixed $value, string $message): string

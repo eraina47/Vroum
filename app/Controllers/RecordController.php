@@ -83,7 +83,10 @@ final class RecordController
             HttpErrorResponder::notFound();
             return;
         }
-        $this->renderForm($entity, $record, false);
+        if ($entity === 'orders') {
+            $record['persisted_status'] = $record['status'];
+        }
+        $this->renderForm($entity, $record, false, null, (int) $record['id']);
     }
 
     public function update(string $entity, string $id): void
@@ -103,7 +106,23 @@ final class RecordController
             $updated = $this->records->update($entity, (int) $id, $_POST, $this->currentUser());
         } catch (InvalidArgumentException $exception) {
             \Flight::response()->status(422);
-            $this->renderForm($entity, array_merge($record, $_POST), false, $exception->getMessage(), (int) $id);
+            $fieldErrors = $exception instanceof FieldValidationException
+                ? [$exception->field => $exception->getMessage()]
+                : [];
+            // La saisie de l'utilisateur est conservée ; l'état enregistré reste disponible
+            // pour l'affichage (lignes, total, statut qui verrouille les dates).
+            $values = array_merge($record, $_POST);
+            if ($entity === 'orders') {
+                $values['persisted_status'] = $record['status'];
+            }
+            $this->renderForm(
+                $entity,
+                $values,
+                false,
+                $fieldErrors === [] ? $exception->getMessage() : null,
+                (int) $id,
+                $fieldErrors
+            );
             return;
         }
         if (!$updated) {
@@ -111,7 +130,12 @@ final class RecordController
             return;
         }
 
-        FlashMessage::set('success', self::DEFINITIONS[$entity]['title'] . ' modifié avec succès.');
+        FlashMessage::set(
+            'success',
+            $entity === 'orders'
+                ? 'Réservation modifiée avec succès.'
+                : ucfirst(self::DEFINITIONS[$entity]['title']) . ' modifié avec succès.'
+        );
         $this->redirect(self::DEFINITIONS[$entity]['prefix'] . '/' . (int) $id);
     }
 

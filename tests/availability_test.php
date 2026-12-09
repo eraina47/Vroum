@@ -80,15 +80,23 @@ $createReservation($reservedCarId, 'AVAIL-ORDER-006', 'confirmee', '2027-07-20',
 
 if (
     $service->isAvailable($reservedCarId, '2027-06-14', '2027-06-17')
-    || $service->isAvailable($reservedCarId, '2027-06-10', '2027-06-15')
-    || !$service->isAvailable($reservedCarId, '2027-06-05', '2027-06-10')
-    || !$service->isAvailable($reservedCarId, '2027-06-15', '2027-06-20')
-    || $service->isAvailable($reservedCarId, '2027-06-20', '2027-06-21')
+    || $service->isAvailable($reservedCarId, '2027-06-05', '2027-06-10')
+    || $service->isAvailable($reservedCarId, '2027-06-15', '2027-06-20')
+    || $service->isAvailable($reservedCarId, '2028-06-20', '2028-06-21')
     || $service->isAvailable($reservedCarId, '2027-06-30', '2027-07-01')
-    || !$service->isAvailable($reservedCarId, '2027-07-10', '2027-07-12')
-    || !$service->isAvailable($reservedCarId, '2027-07-20', '2027-07-22')
 ) {
-    throw new RuntimeException('Les chevauchements, statuts actifs ou périodes adjacentes sont mal évalués.');
+    throw new RuntimeException('Une réservation confirmée ou en cours ne bloque pas globalement le véhicule.');
+}
+
+$pendingCarId = $createProduct('AVAIL-006');
+$createReservation($pendingCarId, 'AVAIL-ORDER-009', 'en_attente', '2027-06-10', '2027-06-15');
+if (
+    $service->isAvailable($pendingCarId, '2027-06-14', '2027-06-17')
+    || $service->isAvailable($pendingCarId, '2027-06-10', '2027-06-15')
+    || !$service->isAvailable($pendingCarId, '2027-06-05', '2027-06-10')
+    || !$service->isAvailable($pendingCarId, '2027-06-15', '2027-06-20')
+) {
+    throw new RuntimeException('La disponibilité par dates des réservations en attente est incorrecte.');
 }
 
 $maintenanceCarId = $createProduct('AVAIL-002', 'maintenance');
@@ -108,7 +116,7 @@ $yesterday = $today->modify('-1 day')->format('Y-m-d');
 $tomorrow = $today->modify('+1 day')->format('Y-m-d');
 $threeDaysFromToday = $today->modify('+3 days')->format('Y-m-d');
 $returningCarId = $createProduct('AVAIL-005');
-$createReservation($returningCarId, 'AVAIL-ORDER-007', 'en_cours', $yesterday, $tomorrow);
+$createReservation($returningCarId, 'AVAIL-ORDER-007', 'en_attente', $yesterday, $tomorrow);
 $createReservation($returningCarId, 'AVAIL-ORDER-008', 'en_attente', $tomorrow, $threeDaysFromToday);
 $expectedReturnMessage = 'Disponible à partir du '
     . $today->modify('+3 days')->format('d/m/Y');

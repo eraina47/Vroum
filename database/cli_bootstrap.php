@@ -85,6 +85,9 @@ function migrate_database(PDO $pdo): void
         . 'migrations' . DIRECTORY_SEPARATOR . '20261208_vehicle_rentals.php';
     $vehicleRentalMigration($pdo);
     $pdo->exec($schema);
+    $vehicleReleaseMigration = require __DIR__ . DIRECTORY_SEPARATOR
+        . 'migrations' . DIRECTORY_SEPARATOR . '20261209_vehicle_release.php';
+    $vehicleReleaseMigration($pdo);
     $reservationPricingMigration = require __DIR__ . DIRECTORY_SEPARATOR
         . 'migrations' . DIRECTORY_SEPARATOR . '20261208_reservation_pricing.php';
     $reservationPricingMigration($pdo);
