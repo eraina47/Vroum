@@ -36,6 +36,9 @@ function open_database_connection(): PDO
 
 function migrate_database(PDO $pdo): void
 {
+    $liveDateIndexExists = $pdo->query(
+        'SELECT 1 FROM sqlite_master WHERE type = \'index\' AND name = \'idx_order_live_date_id\''
+    )->fetchColumn() !== false;
     $schemaPath = __DIR__ . DIRECTORY_SEPARATOR . 'schema.sql';
     $schema = file_get_contents($schemaPath);
     if ($schema === false) {
@@ -85,6 +88,9 @@ function migrate_database(PDO $pdo): void
         . 'migrations' . DIRECTORY_SEPARATOR . '20261208_vehicle_rentals.php';
     $vehicleRentalMigration($pdo);
     $pdo->exec($schema);
+    if (!$liveDateIndexExists) {
+        $pdo->exec('ANALYZE "order"');
+    }
     $vehicleReleaseMigration = require __DIR__ . DIRECTORY_SEPARATOR
         . 'migrations' . DIRECTORY_SEPARATOR . '20261209_vehicle_release.php';
     $vehicleReleaseMigration($pdo);
@@ -122,6 +128,7 @@ function migrate_database(PDO $pdo): void
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_product_deleted ON product(supprime_le)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_order_deleted ON "order"(supprime_le)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_order_active_date ON "order"(ordered_at DESC,customer_id) WHERE supprime_le IS NULL');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_order_live_date_id ON "order"(ordered_at DESC,id DESC) WHERE supprime_le IS NULL');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at DESC)');
     $pdo->exec('CREATE TRIGGER IF NOT EXISTS order_line_total_insert AFTER INSERT ON order_line BEGIN
         UPDATE "order" SET total_cents=(SELECT COALESCE(SUM(quantity*unit_price_cents),0) FROM order_line WHERE order_id=NEW.order_id) WHERE id=NEW.order_id;

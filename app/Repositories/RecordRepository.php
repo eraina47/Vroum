@@ -157,6 +157,17 @@ final class RecordRepository
         int $page = 1,
         int $pageSize = 25
     ): array {
+        return $this->listRecordsPage($entity, $filters, $ownerId, $trashOnly, $page, $pageSize)['records'];
+    }
+
+    public function listRecordsPage(
+        string $entity,
+        array $filters = [],
+        ?int $ownerId = null,
+        bool $trashOnly = false,
+        int $page = 1,
+        int $pageSize = 25
+    ): array {
         $config = $this->queryConfig($entity);
         if ($entity === 'orders') {
             $where = [$trashOnly ? 'o.supprime_le IS NOT NULL' : 'o.supprime_le IS NULL'];
@@ -169,7 +180,7 @@ final class RecordRepository
                 $where[] = $config['owner'] . ' = :owner_id';
                 $parameters[':owner_id'] = $ownerId;
             }
-            $query = trim((string) ($filters['q'] ?? ''));
+            $query = trim(is_string($filters['q'] ?? null) ? $filters['q'] : '');
             if ($query !== '') {
                 $searchParts = [];
                 foreach ($config['search'] as $index => $column) {
@@ -197,17 +208,38 @@ final class RecordRepository
             $parameters[':category_id'] = (int) $filters['category'];
         }
 
-        $sort = is_string($filters['sort'] ?? null) ? $filters['sort'] : 'created_at';
-        $sortColumn = $config['sort'][$sort] ?? $config['sort']['created_at'];
-        $direction = strtolower((string) ($filters['direction'] ?? 'desc')) === 'asc' ? 'ASC' : 'DESC';
+        $defaultSort = match ($entity) {
+            'customers', 'products' => 'name',
+            'orders' => 'ordered_at',
+            default => 'created_at',
+        };
+        $sort = is_string($filters['sort'] ?? null) ? $filters['sort'] : $defaultSort;
+        $sortColumn = $config['sort'][$sort] ?? $config['sort'][$defaultSort];
+        $defaultDirection = $entity === 'orders' ? 'desc' : 'asc';
+        $directionValue = is_string($filters['direction'] ?? null)
+            ? $filters['direction']
+            : $defaultDirection;
+        $direction = strtolower($directionValue) === 'asc'
+            ? 'ASC'
+            : 'DESC';
+        $sortOrder = is_array($sortColumn)
+            ? implode(', ', array_map(static fn (string $column): string => $column . ' ' . $direction, $sortColumn))
+            : $sortColumn . ' ' . $direction;
         $page = max(1, min(100000, $page));
         $pageSize = max(1, min(100, $pageSize));
+        $count = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM ' . $config['from'] . ' WHERE ' . implode(' AND ', $where)
+        );
+        $count->execute($parameters);
+        $total = (int) $count->fetchColumn();
+        $pages = max(1, (int) ceil($total / $pageSize));
+        $page = min($page, $pages);
         $offset = ($page - 1) * $pageSize;
 
         $statement = $this->pdo->prepare(
             'SELECT ' . $config['select'] . ' FROM ' . $config['from']
             . ' WHERE ' . implode(' AND ', $where)
-            . ' ORDER BY ' . $sortColumn . ' ' . $direction . ', ' . $config['id'] . ' DESC'
+            . ' ORDER BY ' . $sortOrder . ', ' . $config['id'] . ' DESC'
             . ' LIMIT :limit OFFSET :offset'
         );
         foreach ($parameters as $key => $value) {
@@ -217,7 +249,13 @@ final class RecordRepository
         $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
         $statement->execute();
 
-        return $statement->fetchAll();
+        return [
+            'records' => $statement->fetchAll(),
+            'total' => $total,
+            'page' => $page,
+            'pages' => $pages,
+            'page_size' => $pageSize,
+        ];
     }
 
     public function catalogPage(array $filters, int $page, int $pageSize = 12): array
@@ -226,7 +264,7 @@ final class RecordRepository
         $page = max(1, min(100000, $page));
         $where = ['p.supprime_le IS NULL'];
         $parameters = [];
-        $query = trim((string) ($filters['q'] ?? ''));
+        $query = trim(is_string($filters['q'] ?? null) ? $filters['q'] : '');
         if ($query !== '') {
             $where[] = '(p.brand LIKE :search_brand OR p.model LIKE :search_model)';
             $parameters[':search_brand'] = '%' . $query . '%';
@@ -1279,7 +1317,7 @@ final class RecordRepository
             $where[] = 'o.status = :status';
             $parameters[':status'] = $status;
         }
-        $query = trim((string) ($filters['q'] ?? ''));
+        $query = trim(is_string($filters['q'] ?? null) ? $filters['q'] : '');
         if ($query !== '') {
             $where[] = '(o.reference LIKE :search_reference OR c.name LIKE :search_customer)';
             $parameters[':search_reference'] = '%' . $query . '%';
@@ -1290,11 +1328,13 @@ final class RecordRepository
         }
         $period = Period::forList($filters['periode'] ?? null);
         if ($period !== null) {
-            $where[] = 'date(o.ordered_at) BETWEEN :period_from AND :period_to';
-            $parameters[':period_from'] = $period->from;
-            $parameters[':period_to'] = $period->to;
+            $where[] = 'o.ordered_at >= :period_from AND o.ordered_at < :period_to';
+            $parameters[':period_from'] = $period->from . 'T00:00:00Z';
+            $parameters[':period_to'] = (new \DateTimeImmutable($period->to, new \DateTimeZone('UTC')))
+                ->modify('+1 day')
+                ->format('Y-m-d\T00:00:00\Z');
         }
-        foreach (['from' => '>=', 'to' => '<='] as $key => $operator) {
+        foreach (['from', 'to'] as $key) {
             $date = $filters[$key] ?? '';
             if ($date === '') {
                 continue;
@@ -1302,9 +1342,15 @@ final class RecordRepository
             if (!is_string($date) || !$this->isIsoDate($date)) {
                 throw new \InvalidArgumentException('Période de réservation invalide.');
             }
-            $placeholder = ':date_' . $key;
-            $where[] = 'date(o.ordered_at) ' . $operator . ' ' . $placeholder;
-            $parameters[$placeholder] = $date;
+            if ($key === 'from') {
+                $where[] = 'o.ordered_at >= :date_from';
+                $parameters[':date_from'] = $date . 'T00:00:00Z';
+            } else {
+                $where[] = 'o.ordered_at < :date_to';
+                $parameters[':date_to'] = (new \DateTimeImmutable($date, new \DateTimeZone('UTC')))
+                    ->modify('+1 day')
+                    ->format('Y-m-d\T00:00:00\Z');
+            }
         }
     }
     private function isIsoDate(string $date): bool
@@ -1360,7 +1406,14 @@ final class RecordRepository
                 'from' => 'customer c',
                 'select' => 'c.id, c.name, c.email, c.phone, c.address, c.created_at, c.user_id, c.supprime_le',
                 'search' => ['c.name', 'COALESCE(c.email, \'\')', 'COALESCE(c.phone, \'\')'],
-                'sort' => ['id' => 'c.id', 'name' => 'c.name', 'created_at' => 'c.created_at'],
+                'sort' => [
+                    'id' => 'c.id',
+                    'name' => 'c.name COLLATE NOCASE',
+                    'email' => 'c.email COLLATE NOCASE',
+                    'phone' => 'c.phone COLLATE NOCASE',
+                    'address' => 'c.address COLLATE NOCASE',
+                    'created_at' => 'c.created_at',
+                ],
             ],
             'products' => [
                 'table' => 'product',
@@ -1374,9 +1427,11 @@ final class RecordRepository
                 'search' => ['p.brand', 'p.model', 'p.plate_number', 'COALESCE(p.description, \'\')', 'cat.name'],
                 'sort' => [
                     'id' => 'p.id',
-                    'name' => 'p.model',
+                    'name' => ['p.brand COLLATE NOCASE', 'p.model COLLATE NOCASE'],
+                    'category' => 'cat.name COLLATE NOCASE',
                     'plate_number' => 'p.plate_number',
                     'price_per_day' => 'p.price_per_day',
+                    'status' => 'p.status',
                     'created_at' => 'p.created_at',
                 ],
             ],
@@ -1393,10 +1448,11 @@ final class RecordRepository
                 'sort' => [
                     'id' => 'o.id',
                     'reference' => 'o.reference',
+                    'customer_name' => 'c.name COLLATE NOCASE',
                     'status' => 'o.status',
                     'ordered_at' => 'o.ordered_at',
                     'total_cents' => 'o.total_cents',
-                    'created_at' => 'o.created_at',
+                    'created_at' => 'o.ordered_at',
                 ],
             ],
         ];

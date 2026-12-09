@@ -11,6 +11,7 @@ use Vroum\Support\Csrf;
 use Vroum\Support\FlashMessage;
 use Vroum\Support\HttpErrorResponder;
 use Vroum\Support\Permissions;
+use Vroum\Support\RecordListUrl;
 use Vroum\Support\View;
 
 final class ProductController
@@ -22,18 +23,18 @@ final class ProductController
     public function index(): void
     {
         $user = $_SESSION['current_user'] ?? null;
-        $products = $this->records->list('products', $_GET, $user);
+        $filters = $_GET;
         if (!is_array($user) || ($user['role'] ?? null) === 'visiteur') {
-            $products = array_values(array_filter(
-                $products,
-                static fn (array $product): bool => $product['status'] === 'disponible'
-            ));
+            $filters['status'] = 'disponible';
         }
+        $page = $this->records->listPage('products', $filters, $user);
 
         View::render('records/list', [
             'title' => 'Véhicules',
             'entity' => 'products',
-            'records' => $products,
+            'records' => $page['records'],
+            'pagination' => $page,
+            'listPath' => '/produits',
             'categories' => $this->records->formOptions('products', $user)['categories'],
         ]);
     }
@@ -208,8 +209,11 @@ final class ProductController
             return '/produits';
         }
         $parts = parse_url($candidate);
+        if (is_array($parts) && ($parts['path'] ?? null) === '/produits') {
+            return RecordListUrl::fromReturn('products', $candidate);
+        }
         if (
-            $parts === false
+            !is_array($parts)
             || isset($parts['scheme'])
             || isset($parts['host'])
             || ($parts['path'] ?? null) !== '/accueil'

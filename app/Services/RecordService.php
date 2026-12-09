@@ -30,6 +30,17 @@ final class RecordService
         );
     }
 
+    public function listPage(string $entity, array $filters, ?array $user): array
+    {
+        return $this->records->listRecordsPage(
+            $entity,
+            $filters,
+            $this->ownerId($user),
+            false,
+            $this->page($filters['page'] ?? null)
+        );
+    }
+
     public function searchCatalog(array $filters, int $page, bool $includeUnavailable): array
     {
         return $this->records->searchCatalog($filters, $page, $includeUnavailable);

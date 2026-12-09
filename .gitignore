@@ -3,3 +3,6 @@
 /database/vroum.sqlite
 /database/vroum.sqlite-shm
 /database/vroum.sqlite-wal
+/database/vroum_large*.sqlite
+/database/vroum_large*.sqlite-shm
+/database/vroum_large*.sqlite-wal

@@ -60,6 +60,8 @@ Ces commandes lancent les tests automatisés définis dans `composer.json`.
 
 La base est créée dans `database/vroum.sqlite` à partir de `database/schema.sql`. Les données de démonstration définies dans `database/seed.sql` sont chargées par `database/seed.php`.
 
+Pour générer une base isolée contenant 100 000 réservations et mesurer les requêtes de liste avec `EXPLAIN QUERY PLAN`, lancez `php database/seed_large.php`. Le script refuse d’écraser une base existante; un chemin de base différent peut être fourni en premier argument.
+
 ## Modèle de location
 
 La table `product` représente un véhicule. Les montants `price_per_day`, `deposit_amount` et `unit_price_cents` sont stockés en centimes. Le `unit_price_cents` est le tarif journalier copié lors de la réservation. Les options sont associées aux lignes par une relation plusieurs-à-plusieurs; le total est recalculé selon la durée et le mode de facturation des options.

@@ -6,6 +6,7 @@ namespace Vroum\Controllers;
 
 use Vroum\Services\RecordService;
 use Vroum\Support\HttpErrorResponder;
+use Vroum\Support\RecordListUrl;
 use Vroum\Support\View;
 
 final class CustomerController
@@ -16,10 +17,13 @@ final class CustomerController
 
     public function index(): void
     {
+        $page = $this->records->listPage('customers', $_GET, $_SESSION['current_user'] ?? null);
         View::render('records/list', [
             'title' => 'Clients',
             'entity' => 'customers',
-            'records' => $this->records->list('customers', $_GET, $_SESSION['current_user'] ?? null),
+            'records' => $page['records'],
+            'pagination' => $page,
+            'listPath' => '/clients',
         ]);
     }
 
@@ -38,6 +42,7 @@ final class CustomerController
             'title' => 'Détail du client',
             'entity' => 'customers',
             'record' => $record,
+            'backUrl' => RecordListUrl::fromReturn('customers', $_GET['return'] ?? null),
         ]);
     }
 }

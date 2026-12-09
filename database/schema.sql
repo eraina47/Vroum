@@ -206,6 +206,8 @@ CREATE INDEX IF NOT EXISTS idx_product_deleted ON product (supprime_le);
 CREATE INDEX IF NOT EXISTS idx_order_deleted ON "order" (supprime_le);
 CREATE INDEX IF NOT EXISTS idx_order_active_date
     ON "order" (ordered_at DESC, customer_id) WHERE supprime_le IS NULL;
+CREATE INDEX IF NOT EXISTS idx_order_live_date_id
+    ON "order" (ordered_at DESC, id DESC) WHERE supprime_le IS NULL;
 CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log (created_at DESC);
 
 CREATE TRIGGER IF NOT EXISTS order_line_total_insert

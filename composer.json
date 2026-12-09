@@ -22,6 +22,7 @@
         "test:customers-routes": "php tests/customers_routes_test.php",
         "test:password-reset": "php tests/password_reset_test.php",
         "test:records": "php tests/records_test.php",
+        "test:record-lists": "php tests/record_lists_test.php",
         "test:availability": "php tests/availability_test.php",
         "test:vehicle-release": "php tests/vehicle_release_test.php",
         "test:catalog": "php tests/catalog_test.php",

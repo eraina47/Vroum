@@ -10,6 +10,7 @@ use Vroum\Support\FlashMessage;
 use Vroum\Support\HttpErrorResponder;
 use Vroum\Support\Period;
 use Vroum\Support\Permissions;
+use Vroum\Support\RecordListUrl;
 use Vroum\Support\View;
 
 final class OrderController
@@ -21,24 +22,19 @@ final class OrderController
     public function index(): void
     {
         $filters = $_GET;
-        foreach (['from', 'to'] as $dateFilter) {
-            $date = $filters[$dateFilter] ?? '';
-            if ($date !== '' && (!is_string($date) || !$this->isIsoDate($date))) {
-                \Flight::response()->status(400);
-                View::render('errors/400', ['title' => 'Filtre invalide']);
-                return;
-            }
-        }
-        if (($filters['exclude_cancelled'] ?? '') !== '' && ($filters['exclude_cancelled'] ?? '') !== '1') {
+        if (!$this->validListFilters($filters)) {
             \Flight::response()->status(400);
             View::render('errors/400', ['title' => 'Filtre invalide']);
             return;
         }
 
+        $page = $this->records->listPage('orders', $filters, $_SESSION['current_user'] ?? null);
         View::render('records/list', [
             'title' => 'Réservations',
             'entity' => 'orders',
-            'records' => $this->records->list('orders', $filters, $_SESSION['current_user'] ?? null),
+            'records' => $page['records'],
+            'pagination' => $page,
+            'listPath' => '/commandes',
         ]);
     }
 
@@ -51,10 +47,20 @@ final class OrderController
             return;
         }
 
+        $filters = $_GET;
+        $filters['history'] = true;
+        if (!$this->validListFilters($filters)) {
+            \Flight::response()->status(400);
+            View::render('errors/400', ['title' => 'Filtre invalide']);
+            return;
+        }
+        $page = $this->records->listPage('orders', $filters, $user);
         View::render('records/list', [
             'title' => 'Historique des réservations',
             'entity' => 'orders',
-            'records' => $this->records->list('orders', ['history' => true], $user),
+            'records' => $page['records'],
+            'pagination' => $page,
+            'listPath' => '/commandes/historique',
             'isHistory' => true,
         ]);
     }
@@ -74,6 +80,7 @@ final class OrderController
             'title' => 'Détail de la réservation',
             'entity' => 'orders',
             'record' => $record,
+            'backUrl' => RecordListUrl::fromReturn('orders', $_GET['return'] ?? null),
         ]);
     }
 
@@ -199,5 +206,19 @@ final class OrderController
         return $parsed !== false
             && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
             && $parsed->format('Y-m-d') === $date;
+    }
+
+    private function validListFilters(array $filters): bool
+    {
+        foreach (['from', 'to'] as $dateFilter) {
+            $date = $filters[$dateFilter] ?? '';
+            if ($date !== '' && (!is_string($date) || !$this->isIsoDate($date))) {
+                return false;
+            }
+        }
+
+        $excludeCancelled = $filters['exclude_cancelled'] ?? '';
+
+        return $excludeCancelled === '' || $excludeCancelled === '1';
     }
 }
