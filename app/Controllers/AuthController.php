@@ -312,7 +312,7 @@ final class AuthController
         }
 
         FlashMessage::set('success', 'Votre profil a été mis à jour.');
-        $this->redirect('/account');
+        $this->redirect('/profil');
     }
 
     public function requestEmailChange(): void
@@ -362,7 +362,7 @@ final class AuthController
             'success',
             'Un lien de confirmation a été envoyé à la nouvelle adresse. Il expire dans 30 minutes.'
         );
-        $this->redirect('/account');
+        $this->redirect('/profil');
     }
 
     public function showEmailConfirmation(): void
@@ -386,7 +386,19 @@ final class AuthController
             return;
         }
 
-        $result = $this->profile->confirmEmailChange($this->postString('token'));
+        $fields = $_POST;
+        unset($fields['_csrf']);
+        if (
+            array_diff(array_keys($fields), ['token']) !== []
+            || !isset($fields['token'])
+            || !is_string($fields['token'])
+        ) {
+            \Flight::response()->status(422);
+            $this->renderEmailConfirmation('invalid_token', 'Seul le jeton de confirmation est accepté.');
+            return;
+        }
+
+        $result = $this->profile->confirmEmailChange($fields['token']);
         $messages = [
             'email_confirmed' => 'Votre nouvelle adresse e-mail est maintenant confirmée.',
             'expired_token' => 'Ce lien a expiré. Depuis votre profil, demandez un nouveau lien.',
@@ -419,6 +431,12 @@ final class AuthController
             return;
         }
 
+        if (array_diff(array_keys($_POST), ['_csrf', 'current_password', 'new_password', 'password_confirmation']) !== []) {
+            \Flight::response()->status(422);
+            $this->renderPasswordChange('Les champs non autorisés ont été refusés.');
+            return;
+        }
+
         $user = $_SESSION['current_user'];
         $newPassword = $this->postString('new_password');
         if (
@@ -435,7 +453,7 @@ final class AuthController
         }
 
         FlashMessage::set('success', 'Votre mot de passe a été modifié.');
-        $this->redirect('/account');
+        $this->redirect('/profil');
     }
 
     public function adminUsers(): void

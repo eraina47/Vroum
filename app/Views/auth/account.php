@@ -19,7 +19,7 @@ $emailInput = is_string($formValues['email'] ?? null) ? $formValues['email'] : '
             ?>
         <?php endif; ?>
 
-        <form method="post" action="/account/profile" class="mb-5">
+        <form method="post" action="/profil" class="mb-5">
             <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
             <h2 class="h5">Informations personnelles</h2>
             <div class="mb-3">
@@ -40,7 +40,7 @@ $emailInput = is_string($formValues['email'] ?? null) ? $formValues['email'] : '
         </form>
 
         <hr>
-        <form method="post" action="/account/email" class="my-4">
+        <form method="post" action="/profil/email" class="my-4">
             <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
             <h2 class="h5">Adresse e-mail</h2>
             <p>Adresse actuelle : <strong><?= \Vroum\Support\View::escape($user['email']) ?></strong></p>
@@ -69,7 +69,7 @@ $emailInput = is_string($formValues['email'] ?? null) ? $formValues['email'] : '
             <dt class="col-sm-4">Rôle</dt>
             <dd class="col-sm-8"><?= \Vroum\Support\View::escape($user['role']) ?></dd>
         </dl>
-        <p><a href="/password/change">Changer mon mot de passe</a> <span class="text-muted">(le mot de passe actuel est requis)</span></p>
+        <p><a href="/profil/mot-de-passe">Changer mon mot de passe</a> <span class="text-muted">(le mot de passe actuel est requis)</span></p>
         <?php if ($user['role'] === 'administrateur'): ?>
             <p><a href="/admin/users">Gérer les comptes</a></p>
         <?php endif; ?>

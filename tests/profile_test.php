@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Vroum\Repositories\UserRepository;
+use Vroum\Services\AuthService;
+use Vroum\Services\LoginRateLimiter;
 use Vroum\Services\MailTransport;
 use Vroum\Services\ProfileService;
 use Vroum\Support\Session;
@@ -73,6 +75,14 @@ if ($service->updatePersonalInformation($userId, [
 ]) !== 'invalid_fields') {
     throw new RuntimeException('Le champ role a été accepté dans la mise à jour du profil.');
 }
+$profile = $users->findById($userId);
+if ($profile === null || $profile['role'] !== 'administrateur') {
+    throw new RuntimeException('Une tentative de falsification du rôle a modifié le compte.');
+}
+$auth = new AuthService($users, new LoginRateLimiter($pdo));
+if ($auth->changePassword($userId, 'wrong-password', 'new-valid-password-123') !== false) {
+    throw new RuntimeException('Un changement de mot de passe avec un ancien mot de passe incorrect a été accepté.');
+}
 if ($service->requestEmailChange($userId, 'other@example.test', 'strong-password') !== 'email_unavailable') {
     throw new RuntimeException('Une adresse déjà utilisée a été acceptée.');
 }
@@ -97,6 +107,7 @@ if (
     || $profile['pending_email'] !== 'new.address@example.test'
     || !is_array($message)
     || $message['recipient'] !== 'new.address@example.test'
+    || !str_contains($message['body'], '/profil/email/confirmation?token=')
     || preg_match('/token=([a-f0-9]{64})/', $message['body'], $matches) !== 1
 ) {
     throw new RuntimeException('Le changement d’adresse n’est pas resté en attente de confirmation.');

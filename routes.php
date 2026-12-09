@@ -199,6 +199,16 @@ $authenticated = new AuthMiddleware($userRepository);
     \Flight::route('POST /', [$authController, 'logout']);
 }, [$authenticated]);
 
+\Flight::group('/profil', static function () use ($authController): void {
+    \Flight::route('GET /', [$authController, 'account']);
+    \Flight::route('POST /', [$authController, 'updateProfile']);
+    \Flight::route('GET /mot-de-passe', [$authController, 'showPasswordChange']);
+    \Flight::route('POST /mot-de-passe', [$authController, 'changePassword']);
+    \Flight::route('POST /email', [$authController, 'requestEmailChange']);
+    \Flight::route('GET /email/confirmation', [$authController, 'showEmailConfirmation']);
+    \Flight::route('POST /email/confirmation', [$authController, 'confirmEmailChange']);
+}, [$authenticated, new RoleMiddleware('manage_profile')]);
+
 \Flight::group('/admin/password-reset-requests', static function () use ($authController): void {
     \Flight::route('GET /', [$authController, 'adminPasswordResetRequests']);
     \Flight::route('POST /@id:[0-9]+/approve', [$authController, 'approvePasswordResetRequest']);

@@ -18,6 +18,7 @@
         "test:auth": "php tests/auth_test.php",
         "test:authorization": "php tests/authorization_test.php",
         "test:profile": "php tests/profile_test.php",
+        "test:profile-routes": "php tests/profile_routes_test.php",
         "test:customers-routes": "php tests/customers_routes_test.php",
         "test:password-reset": "php tests/password_reset_test.php",
         "test:records": "php tests/records_test.php",
