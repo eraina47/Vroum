@@ -1,6 +1,10 @@
 # Vroum
 
-Vroum propose la connexion, la création de compte, la réinitialisation de mot de passe et un catalogue de véhicules en lecture seule. Depuis `/accueil`, une barre permet de rechercher directement par nom de voiture; cliquer sur un résultat ouvre `/voitures/{id}`. La fiche présente les caractéristiques, le prix par jour, la caution, les options, les périodes réservées et les voitures similaires; la réservation est proposée selon les droits et la disponibilité. Une réservation en attente bloque les dates choisies; lorsqu'un gestionnaire la confirme, les voitures concernées deviennent indisponibles jusqu'à ce qu'un administrateur ou gestionnaire les remette disponibles depuis l'accueil. Le client, l'administrateur ou le gestionnaire peut terminer une réservation active : ses voitures sont libérées et elle disparaît de la liste client. Les réservations terminées ou annulées restent consultables dans l'historique de gestion. Dans une réservation de plusieurs voitures, libérer une voiture depuis l'accueil ne modifie pas les autres lignes. La création vérifie les disponibilités dans une transaction, associe chaque réservation au client du compte connecté et affiche une référence de confirmation. Le total inclut les jours loués et les options (GPS : 5 €/jour, conducteur supplémentaire : 10 € forfaitaires, chauffeur : 50 €/jour). L'inscription crée la fiche client liée au nouveau compte. Le catalogue permet aussi de filtrer par marque/modèle, catégorie, boîte, carburant, nombre de places, budget et disponibilité, avec tri et pagination de 12 voitures par page. Les dates calculent la disponibilité sur la période et un prix total estimé. Les critères sont conservés dans l'URL et au retour d'une fiche véhicule. Le lieu de retrait demandé est conservé, mais les voitures ne sont pas encore reliées à des agences dans le schéma. Les demandes de réinitialisation sont approuvées par un administrateur.
+Vroum est une application de location de voitures construite avec FlightPHP et SQLite. Elle propose l'inscription, la connexion, la réinitialisation du mot de passe avec approbation par un administrateur, un catalogue public, la gestion des clients et de la flotte selon les permissions, les réservations, un tableau de bord et les paramètres de profil.
+
+Depuis `/accueil`, les utilisateurs connectés peuvent rechercher une voiture par nom. Le catalogue et les fiches `/voitures/{id}` présentent les véhicules, leurs tarifs, options et disponibilités; le catalogue propose des filtres, le tri et une pagination de 12 voitures. La création de réservation vérifie les disponibilités dans une transaction, associe le client au compte connecté et affiche une référence. Le total est calculé avec le tarif journalier copié dans la réservation et les options (GPS : 5 €/jour, conducteur supplémentaire : 10 € forfaitaires, chauffeur : 50 €/jour). Les gestionnaires peuvent décider des réservations; les actions permises dépendent du rôle. Les voitures peuvent être libérées individuellement à la clôture d'une réservation.
+
+Les écrans de gestion comprennent les listes, détails, formulaires de création et modification des clients, véhicules et réservations, ainsi que la corbeille et les actions de restauration/purge protégées. Le profil permet de modifier les informations du compte et le mot de passe; le changement d'adresse e-mail passe par un lien de confirmation. Le tableau de bord propose des indicateurs et un graphique avec période sélectionnable. L'administration des comptes permet de gérer les rôles et demandes de réinitialisation.
 
 ## Prérequis
 
@@ -44,7 +48,14 @@ composer test:vehicle-release
 composer test:catalog
 composer test:seed
 composer test:schema-migration
+composer test:customers-routes
+composer test:trash
+composer test:dashboard
+composer test:admin-users
+composer test:profile-routes
 ```
+
+Ces commandes lancent les tests automatisés définis dans `composer.json`.
 
 La base est créée dans `database/vroum.sqlite` à partir de `database/schema.sql`. Les données de démonstration définies dans `database/seed.sql` sont chargées par `database/seed.php`.
 
@@ -126,3 +137,10 @@ La migration `database/migrations/20261208_vehicle_rentals.php` est appliquée p
 La migration `database/migrations/20261208_reservation_pricing.php` ajoute les tarifs et modes de facturation des options, puis met à jour les déclencheurs de total pour les lignes, options et dates. Pour les nouveaux comptes, une fiche client est créée dans la même transaction que le compte.
 
 La migration `database/migrations/20261209_vehicle_release.php` ajoute le suivi des voitures libérées et masque les réservations terminées dans l’espace client sans les retirer de l’historique de gestion.
+
+## Fonctions de gestion
+
+- `GET /dashboard` (permission `view_dashboard`, réservée aux gestionnaires et administrateurs) : 3 indicateurs (réservations du jour, chiffre d'affaires, en attente) et un graphique. Période choisie par `?periode=7j|30j|mois` (liste blanche, `7j` par défaut). Chaque chiffre renvoie vers `/commandes` avec les mêmes filtres (`periode`, `status`, `exclure_annulees=1`) ; liste et tableau de bord partagent la même règle (`supprime_le`, client supprimé, annulées) dans `RecordRepository::applyOrderFilters`. Test : `composer test:dashboard`.
+- Profil (permission `manage_profile`) : `GET/POST /profil`, `GET/POST /profil/mot-de-passe`, `POST /profil/email`, `GET/POST /profil/email/confirmation`. Aucun champ `role` n'est accepté, l'ancien mot de passe est obligatoire, le changement d'e-mail est confirmé par lien. Test : `composer test:profile-routes`.
+
+- Administration des comptes (permission `manage_accounts`) : `GET /admin/utilisateurs`, `POST /admin/utilisateurs/{id}/role`, `POST /admin/utilisateurs/{id}/reset-password`, `GET /admin/utilisateurs/{id}/reset-result`. Un administrateur ne peut pas se retirer son propre rôle ni retirer le dernier administrateur actif (garde-fou atomique dans `UserRepository::updateRoleKeepingAnAdministrator`). Test : `composer test:admin-users`.

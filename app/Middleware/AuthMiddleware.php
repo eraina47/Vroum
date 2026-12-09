@@ -38,7 +38,7 @@ final class AuthMiddleware
             (int) $user['must_change_password'] === 1
             && !$this->allowForcedPasswordChange
         ) {
-            header('Location: /password/change', true, 303);
+            header('Location: /profil/mot-de-passe', true, 303);
             exit;
         }
     }

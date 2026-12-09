@@ -24,11 +24,11 @@
 
 - [x] Inscription, connexion et déconnexion fonctionnent (mot de passe haché)
 - [x] Les rôles et la protection des routes fonctionnent
-- [ ] Les clients : liste, détail, création, modification et suppression avec confirmation (services présents, routes non exposées actuellement)
+- [x] Les clients : liste, détail, création, modification et suppression logique avec confirmation
 - [x] La base SQLite est créée depuis `database/schema.sql` et les données de démonstration sont générées par `database/seed.php`
 - [x] Le `README` permet de lancer le projet
 
-**Points du niveau 1 encore fragiles à corriger avant de continuer :** Les routes exposent le catalogue public, la fiche publique d’un véhicule, la gestion de la flotte (liste, détail et création réservées aux gestionnaires et administrateurs), ainsi que la liste, le détail et la création de réservations pour les rôles autorisés. La modification des véhicules, les écrans de gestion des clients, le tableau de bord, les paramètres de profil et plusieurs actions de gestion ne sont pas accessibles par les routes actuelles. La réinitialisation par courriel nécessite une configuration SMTP réelle; cet envoi n’a pas été vérifié avec un fournisseur externe.
+**Points du niveau 1 encore fragiles à corriger avant de continuer :** Les routes de gestion des clients et véhicules, la corbeille, le tableau de bord, le profil et les actions de gestion des réservations sont présentes et protégées par permissions. Des tests de routes correspondants sont présents dans `tests/`. Les parcours manuels, la recette visuelle et les tests auprès d’utilisateurs ne sont pas consignés; la réinitialisation et la confirmation d’adresse par courriel nécessitent une configuration SMTP réelle, non vérifiée avec un fournisseur externe.
 
 ---
 
@@ -40,14 +40,14 @@
 | 2 | Réservations et lignes de réservation | En cours | — |
 | 3 | Tri, recherche et filtres | En cours | — |
 | 4 | Formulaires complets | En cours | — |
-| 5 | Suppression logique et suppression définitive | A faire | — |
+| 5 | Suppression logique et suppression définitive | En cours | — |
 | 6 | Tableau de bord | En cours | — |
 | 7 | Profil et paramètres | En cours | — |
 | 8 | Navigation et retours à l'utilisateur | A faire | — |
 | 9 | Design finalisé | A faire | — |
 | 10 | Jalon final et démonstration | a faire | — |
 
-Les étapes 1 à 7 ont des éléments de schéma, de service ou de test dans le dépôt. Le catalogue et les fiches véhicule sont accessibles publiquement; la gestion des véhicules (liste, détail et création) est réservée aux gestionnaires et administrateurs. La modification des véhicules, les écrans de gestion des clients, le tableau de bord et les paramètres de profil ne sont pas exposés; les étapes concernées restent donc en cours.
+Les routes de gestion des clients et des véhicules, de modification des véhicules, de corbeille, de décision et clôture des réservations, de tableau de bord et de profil sont présentes dans `routes.php` avec des contrôles d’accès. Des tests de routes correspondants sont présents dans `tests/`. Les parcours manuels, la recette visuelle et les tests auprès d’utilisateurs ne sont pas consignés; les étapes restent en cours tant que leurs critères de validation ne sont pas tous satisfaits.
 
 ---
 
@@ -59,7 +59,7 @@ Les étapes 1 à 7 ont des éléments de schéma, de service ou de test dans le 
 | Liste des véhicules avec leur catégorie | [x] | 2026-12-08 | 4251 |
 | Détail d'un véhicule (fiche publique `/voitures/{id}`) | [x] | 2026-12-08 | 4284 |
 | Création d'un véhicule par un gestionnaire ou administrateur | [x] | 2026-12-08 | Formulaire et route de création protégés par rôle |
-| Modification d'un véhicule | [ ] | — | Route de modification non exposée |
+| Modification d'un véhicule | [x] | 2026-12-09 | Formulaire et route POST protégés par permission |
 | Droits : lecture publique en mode visiteur | [x] | 2026-12-08 | 4284 |
 
 **Choix de modélisation justifiés (clés étrangères, contraintes sur le prix et le stock) :**
@@ -82,7 +82,7 @@ Les étapes 1 à 7 ont des éléments de schéma, de service ou de test dans le 
 | Statuts (`en_attente`, `confirmee`, `en_cours`, `terminee`, `annulee`) et validation | [x] | 2026-12-08 | 4251 |
 | Liste et détail d'une réservation avec le client et les lignes | [x] | 2026-12-08 | Routes protégées actives; 4251 |
 | Un utilisateur ne consulte que ses propres réservations | [x] | 2026-12-08 | 4251 |
-| Annulation d'une réservation par le gestionnaire | [ ] | — | Pas de route de modification du statut ou d'annulation |
+| Décision (confirmation/refus) et clôture d'une réservation | [x] | 2026-12-09 | Routes protégées par permission; parcours manuel non documenté |
 
 **Explication en 3 lignes : comment le total d'une commande est calculé et pourquoi le prix unitaire est copié :**
 
@@ -98,15 +98,15 @@ Le total est la somme du prix journalier copié dans chaque ligne multiplié par
 
 | Fonction | Fait | Date | Réalisé par (ETU 1, ETU 2 ou les deux) |
 |---|---|---|---|
-| Tri par colonne sur l'ensemble des données (côté serveur) | [ ] | — | Tri serveur présent pour le catalogue, les véhicules et les réservations; gestion des clients non routée |
+| Tri par colonne sur l'ensemble des données (côté serveur) | [ ] | — | Tri présent sur plusieurs listes; couverture de toutes les listes non vérifiée |
 | Recherche textuelle avec délai de déclenchement | [ ] | — | Recherche par nom disponible sur l'accueil et recherche serveur dans les listes; aucun délai côté navigateur |
 | Filtres (statut, date, catégorie) | [ ] | — | Catégorie, dates et disponibilité dans le catalogue; statut dans la liste des réservations; pas de filtre de date dans les listes de gestion |
-| Paramètres de tri, de recherche et de filtre conservés dans l'adresse | [x] | 2026-12-08 | Paramètres GET du catalogue et des listes; le retour de la fiche conserve la recherche |
+| Paramètres de tri, de recherche et de filtre conservés dans l'adresse | [ ] | — | Le catalogue conserve ses critères dans l'URL; couverture de toutes les listes non vérifiée |
 | Message clair quand aucun résultat ne correspond | [x] | 2026-12-08 | Catalogue et listes routées affichent un état vide explicite |
 
 **Explication en 3 lignes : chemin d'un filtre depuis la page jusqu'à la requête SQL :**
 
-La barre de l'accueil transmet le nom de voiture dans `q`; les listes transmettent notamment `q`, `sort`, `direction`, `category` ou `status` en paramètres GET. Les contrôleurs transmettent les critères à `RecordService`, puis `RecordRepository` applique des conditions SQL préparées et un tri validé. La recherche et les filtres publics sont accessibles; la gestion des clients n'a pas de route.
+La barre de l'accueil transmet le nom de voiture dans `q`; les listes transmettent notamment `q`, `sort`, `direction`, `category` ou `status` en paramètres GET. Les contrôleurs transmettent les critères à `RecordService`, puis `RecordRepository` applique des conditions SQL préparées et un tri validé. La recherche et les filtres du catalogue sont accessibles; les listes de gestion des clients et véhicules sont aussi routées.
 
 **Test avec un grand nombre de lignes (nombre utilisé, temps constaté) :** Aucun test de charge réalisé; le dépôt ne fournit pas de mesure de temps. La pagination côté dépôt limite les pages à 100 enregistrements.
 
@@ -126,7 +126,7 @@ La barre de l'accueil transmet le nom de voiture dans `q`; les listes transmette
 | Connexion | Identifiants vérifiés par hash; limite de tentatives par compte/IP; session renouvelée | Identifiants incorrects ou message de limitation |
 | Mot de passe oublié | E-mail valide; demande protégée par CSRF et limitée; réponse neutre; approbation par admin | Confirmation neutre; l'envoi réel dépend du SMTP |
 | Réinitialisation par lien | Jeton valide/non expiré, e-mail du compte concordant, mot de passe de 12 à 128 caractères et confirmation identique | E-mail, confirmation, longueur ou jeton invalide |
-| Véhicule (création routée pour les gestionnaires et administrateurs; modification non routée) | Catégorie existante; marque/modèle/plaque obligatoires; année, places, transmission, carburant, portes, bagages et climatisation validés; prix et dépôt positifs ou nuls; plaque unique | Erreurs de validation affichées au-dessus ou près du champ concerné |
+| Véhicule (création et modification routées pour les rôles autorisés) | Catégorie existante; marque/modèle/plaque obligatoires; année, places, transmission, carburant, portes, bagages et climatisation validés; prix et dépôt positifs ou nuls; plaque unique | Erreurs de validation affichées au-dessus ou près du champ concerné |
 | Réservation (formulaire et routes de création actifs pour les rôles autorisés) | Départ aujourd'hui ou ultérieur; retour après départ; lieux requis; jusqu'à trois voitures distinctes; options GPS (5 €/jour), conducteur supplémentaire (10 € forfaitaire) et chauffeur (50 €/jour); contrôle de disponibilité transactionnel. Le client connecté est imposé côté serveur; inscription crée sa fiche client. | Erreurs de validation près des champs; saisie conservée; récapitulatif jours, prix/jour, options, total et caution; bouton désactivé pendant l'envoi. La confirmation affiche la référence. |
 
 ---
@@ -136,12 +136,12 @@ La barre de l'accueil transmet le nom de voiture dans `q`; les listes transmette
 - [x] Champ `supprime_le` présent sur les entités concernées (`customer`, `product`, `"order"`)
 - [x] La suppression normale remplit `supprime_le` au lieu d'effacer la ligne
 - [x] Les listes et les recherches ignorent les lignes supprimées
-- [ ] Suppression définitive réservée à l'administrateur
+- [x] Suppression définitive réservée à l'administrateur
 - [x] Règle appliquée aux données liées documentée
 
 **Règle choisie pour les données liées et justification :**
 
-Les suppressions logiques gardent les enregistrements et les relations restaurables; la logique de suppression et de restauration est testée au niveau service, mais aucune route HTTP de corbeille/suppression n'est actuellement exposée. Les clés étrangères bloquent la suppression physique d'un client encore utilisé ou d'un véhicule dans une ligne (`RESTRICT`); la suppression physique d'une réservation supprimerait ses lignes (`CASCADE`). Une option de location ne peut pas être effacée si elle est référencée (`RESTRICT`), tandis que le lien d'option suit la suppression de sa ligne (`CASCADE`). Aucune route de suppression physique n'est exposée.
+Les suppressions logiques gardent les enregistrements et les relations restaurables; des routes de suppression, restauration et corbeille sont présentes et protégées par permissions. Les clés étrangères bloquent la suppression physique d'un client encore utilisé ou d'un véhicule dans une ligne (`RESTRICT`); la suppression physique d'une réservation supprimerait ses lignes (`CASCADE`). Une option de location ne peut pas être effacée si elle est référencée (`RESTRICT`), tandis que le lien d'option suit la suppression de sa ligne (`CASCADE`). La purge définitive dispose d'une route dans la corbeille protégée par la permission `purge_trash`; le parcours manuel n'est pas consigné.
 
 ---
 
@@ -149,14 +149,14 @@ Les suppressions logiques gardent les enregistrements et les relations restaurab
 
 | Fonction | Fait | Date | Réalisé par (ETU 1, ETU 2 ou les deux) |
 |---|---|---|---|
-| Commandes du jour (calcul dans le dépôt; écran non routé) | [x] | 2026-12-08 | 4251 |
+| Commandes du jour (calcul dans le dépôt et tableau de bord routé) | [x] | 2026-12-08 | 4251 |
 | Chiffre d'affaires (basé sur `total_cents`) | [x] | 2026-12-08 | 4251 |
 | Commandes en attente | [x] | 2026-12-08 | 4284 |
-| Choix de la période | [ ] | — | Période fixe de sept jours pour le graphique |
+| Choix de la période | [x] | 2026-12-09 | Périodes 7 jours, 30 jours ou mois |
 | Graphique d'évolution adapté à la donnée | [x] | 2026-12-08 | 4284 |
 | Totaux identiques à ceux des listes, vérifiés de bout en bout | [ ] | — | Comparaison manuelle non réalisée |
 
-**Type de graphique choisi et justification :** Le code de la vue utilise des barres horizontales pour comparer le chiffre d'affaires journalier sur sept jours. La page `/dashboard` n'est pas déclarée dans `routes.php`; le graphique et les indicateurs calculés ne sont donc pas accessibles actuellement.
+**Type de graphique choisi et justification :** Le code de la vue utilise des barres horizontales pour comparer le chiffre d'affaires journalier. La page `/dashboard` est déclarée dans `routes.php` et protégée par la permission `view_dashboard`. Le code propose les périodes 7 jours, 30 jours ou mois; le contrôle manuel de la page n'est pas consigné.
 
 **Requête SQL principale du tableau de bord (à coller) :**
 
@@ -175,8 +175,8 @@ WHERE o.supprime_le IS NULL
 
 ## Étape 7 : Profil et paramètres
 
-- [ ] Modification du nom et de l'e-mail (service testé, routes de profil non exposées actuellement)
-- [ ] Changement de mot de passe avec saisie de l'ancien (service présent, route non exposée actuellement)
+- [x] Modification du nom et demande/confirmation de changement d'e-mail (routes exposées; envoi réel dépend du SMTP)
+- [x] Changement de mot de passe avec saisie de l'ancien (routes exposées)
 - [x] Aucun champ « rôle » accepté dans une requête de profil
 - [x] Test réalisé pour vérifier que le rôle ne peut pas être modifié depuis le profil
 
@@ -194,7 +194,7 @@ WHERE o.supprime_le IS NULL
 - [x] Aucune trace technique affichée par la page d'erreur générique
 - [x] Messages accompagnés d'un texte, pas seulement de la couleur
 
-**Écrans testés avec le bouton « retour » du navigateur et le rafraîchissement :** Aucun parcours de retour/rafraîchissement n'a été testé systématiquement. Le contrôle HTTP a reçu une réponse 200 pour `/login`, `/visiter` et `/voitures/1`, et une réponse 404 pour un identifiant véhicule inexistant. La file admin redirige une requête sans session vers `/login`. La gestion des véhicules est maintenant réservée aux gestionnaires et administrateurs; la création est montée sur `/produits/new`. Les routes de gestion `/clients` et de modification des véhicules ne sont pas montées.
+**Écrans testés avec le bouton « retour » du navigateur et le rafraîchissement :** Aucun parcours de retour/rafraîchissement n'est consigné. Les routes de gestion des clients et véhicules, leur modification, la corbeille, le tableau de bord, le profil et l'administration des comptes sont présentes et protégées par permissions. Des tests de routes associés sont présents dans `tests/`.
 
 ---
 
@@ -241,7 +241,7 @@ Une ligne par usage significatif (génération de code, correction d'erreur, exp
 
 | Étape | Outil utilisé | Demande faite (résumée) | Vérification effectuée | Modifications apportées au résultat |
 |---|---|---|---|---|
-| Authentification et visite publique | Copilot (IA conversationnelle) | Limiter le parcours aux comptes, à la connexion, au mot de passe oublié avec approbation admin et au catalogue public en lecture seule | Tests auth/autorisation/réinitialisation; requêtes HTTP des pages publiques et redirection admin vers login | Routes limitées au périmètre demandé; fonctions de gestion laissées dans le code mais non exposées |
+| Authentification et visite publique | Copilot (IA conversationnelle) | Limiter le parcours aux comptes, à la connexion, au mot de passe oublié avec approbation admin et au catalogue public en lecture seule | Tests auth/autorisation/réinitialisation; requêtes HTTP des pages publiques et redirection admin vers login | Routes publiques et routes de gestion protégées par permissions |
 | Modèle de location et migration | Chat gpt | Adapter le schéma SQLite et la migration aux voitures, options et dates de réservation | `composer test:schema-migration`, tests de données, vérification des clés étrangères; tests réussis | Migration corrigée et règles de conversion documentées; champs incomplets d'anciennes données explicitement conservés ou signalés |
 | Recherche et fiche véhicule | Chat Gpt | Ajouter la recherche par nom directement sur l'accueil et une fiche `/voitures/{id}` avec disponibilité et réservation | Tests catalogue et fiche véhicule; tests PHP; contrôle HTTP 200 et 404 | Recherche reliée aux fiches; requêtes groupées, périodes et informations sensibles vérifiées |
 | Création de réservation | Copilot (IA conversationnelle) | Vérifier les disponibilités en transaction, calculer le tarif avec durée/options, associer le client au compte et afficher une confirmation | `composer test:records`, `composer test:auth`, `composer test:schema-migration`; tests réussis | Tarifs d'options et déclencheurs testés; parcours navigateur non vérifié |
@@ -264,7 +264,7 @@ Une ligne par séance de travail.
 
 | Date | Durée | Réalisé | Reste à faire | Blocages |
 |---|---|---|---|---|
-| 2026-12-08 | Non consignée | Modèle voiture, recherche d'accueil et fiche détaillée; création de réservation avec contrôle transactionnel, options tarifées, fiche client automatique et confirmation; gestion des véhicules réservée aux gestionnaires/admins avec création; tests ciblés réussis | Exposer la modification des véhicules, les écrans de gestion des clients, le tableau de bord et les paramètres; vérifier les parcours manuels; configurer SMTP si l'envoi réel est attendu | Durée et répartition de la séance à confirmer par le binôme; SMTP non configuré; les anciens comptes sans fiche client liée doivent être vérifiés |
+| 2026-12-08 | Non consignée | Modèle voiture, recherche d'accueil et fiche détaillée; création de réservation avec contrôle transactionnel, options tarifées, fiche client automatique et confirmation; gestion de flotte; tests ciblés consignés dans le suivi | Vérifier manuellement les parcours et les droits; compléter la recette UX et les livrables de recherche/maquettes; configurer SMTP si l'envoi réel est attendu | Durée et répartition de la séance à confirmer par le binôme; SMTP non configuré; les anciens comptes sans fiche client liée doivent être vérifiés |
 
 ---
 
@@ -281,7 +281,7 @@ Une ligne par séance de travail.
 
 **Points réussis :** Les parcours d'inscription, connexion et réinitialisation disposent de tests automatisés réussis. La recherche par nom est directement disponible sur l'accueil; une fiche véhicule publique présente ses caractéristiques, tarifs, options, périodes réservées, voitures similaires et état de réservation, sans exposer de plaque ni d'informations client. La gestion de flotte est séparée du catalogue de location : seuls les gestionnaires et administrateurs accèdent à la liste et au formulaire de création, tandis que les clients peuvent toujours consulter les voitures à louer et réserver. La création de réservation vérifie les dates et disponibilités dans une transaction, calcule le prix sur la durée et les options, lie le client au compte connecté et confirme la référence. Les tests d'inscription, d'autorisation, de réservation, de disponibilité, de catalogue et de migration passent.
 
-**Difficultés principales du projet :** La migration des tables SQLite devait tenir compte des déclencheurs et des relations existants. La modification des véhicules, les fonctions de gestion des clients, le tableau de bord, les paramètres de profil et les actions de suppression ne sont pas toutes accessibles par des routes. Les anciens comptes doivent être vérifiés pour s'assurer qu'une fiche client leur est associée. L'envoi réel des courriels dépend d'une configuration SMTP.
+**Difficultés principales du projet :** La migration des tables SQLite devait tenir compte des déclencheurs et des relations existants. La recette manuelle, l'évaluation par une personne extérieure, le contrôle du contraste et les livrables de maquettes/recherche restent à documenter. Les anciens comptes doivent être vérifiés pour s'assurer qu'une fiche client leur est associée. L'envoi réel des courriels dépend d'une configuration SMTP.
 
 **Notions apprises sur les fondamentaux du web (routes, données envoyées, accès à la base) :** Le dépôt illustre le chemin d'une requête depuis la route et le contrôleur vers le service, puis le dépôt SQL; les formulaires transmettent des données validées côté serveur. Les apprentissages individuels doivent être reformulés par chaque membre du binôme.
 

@@ -33,6 +33,9 @@ $canViewPublicCatalog = !$isAuthenticated || $currentRole === 'visiteur';
                 <?php if ($canViewPublicCatalog): ?>
                     <a class="nav-link" href="/catalogue">Catalogue</a>
                 <?php endif; ?>
+                <?php if (\Vroum\Support\Permissions::allows($currentRole, 'view_dashboard')): ?>
+                    <a class="nav-link" href="/dashboard">Tableau de bord</a>
+                <?php endif; ?>
                 <?php if (\Vroum\Support\Permissions::allows($currentRole, 'products.manage')): ?>
                     <a class="nav-link" href="/produits">Véhicules</a>
                 <?php endif; ?>
@@ -49,10 +52,14 @@ $canViewPublicCatalog = !$isAuthenticated || $currentRole === 'visiteur';
                 <?php endif; ?>
                 <?php if (\Vroum\Support\Permissions::allows($currentRole, 'manage_accounts')): ?>
                     <a class="nav-link" href="/admin/password-reset-requests">Demandes de réinitialisation</a>
+                    <a class="nav-link" href="/admin/utilisateurs">Comptes utilisateurs</a>
                 <?php endif; ?>
             </div>
             <div class="navbar-nav">
                 <?php if ($isAuthenticated): ?>
+                    <?php if (\Vroum\Support\Permissions::allows($currentRole, 'manage_profile')): ?>
+                        <a class="nav-link" href="/profil">Mon profil</a>
+                    <?php endif; ?>
                     <span class="navbar-text me-lg-3">
                         <?= \Vroum\Support\View::escape($currentUser['display_name'] ?? 'Connecté') ?>
                     </span>

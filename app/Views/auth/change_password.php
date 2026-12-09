@@ -12,7 +12,7 @@
             require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'feedback.php';
             ?>
         <?php endif; ?>
-        <form method="post" action="/password/change">
+        <form method="post" action="/profil/mot-de-passe">
             <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
             <div class="mb-3">
                 <label class="form-label" for="current_password">Mot de passe actuel</label>
@@ -33,7 +33,7 @@
             </div>
             <button class="btn btn-primary" type="submit">Enregistrer</button>
             <?php if (!$forced): ?>
-                <a class="btn btn-link" href="/account">Annuler</a>
+                <a class="btn btn-link" href="/profil">Annuler</a>
             <?php endif; ?>
         </form>
     </div>

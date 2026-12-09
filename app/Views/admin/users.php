@@ -7,7 +7,7 @@
             require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'feedback.php';
             ?>
         <?php endif; ?>
-        <p><a href="/account">Retour au compte</a></p>
+        <p><a href="/profil">Retour au compte</a></p>
         <?php if ($users === []): ?>
             <?php
             $feedback = ['state' => 'empty', 'message' => 'Aucun compte à afficher.'];
@@ -34,7 +34,7 @@
                             <?php endif; ?>
                         </td>
                         <td>
-                            <form method="post" action="/admin/users/<?= (int) $account['id'] ?>/role">
+                            <form method="post" action="/admin/utilisateurs/<?= (int) $account['id'] ?>/role">
                                 <input type="hidden" name="_csrf"
                                        value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                                 <label class="visually-hidden" for="role-<?= (int) $account['id'] ?>">
@@ -54,7 +54,7 @@
                         <td>
                             <?php if ((int) $account['id'] !== (int) $user['id']): ?>
                                 <form method="post"
-                                      action="/admin/users/<?= (int) $account['id'] ?>/reset-password">
+                                      action="/admin/utilisateurs/<?= (int) $account['id'] ?>/reset-password">
                                     <input type="hidden" name="_csrf"
                                            value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                                     <button class="btn btn-sm btn-outline-danger" type="submit">

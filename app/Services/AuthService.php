@@ -128,7 +128,7 @@ final class AuthService
             return false;
         }
 
-        return $this->users->updateRole($userId, $role);
+        return $this->users->updateRoleKeepingAnAdministrator($userId, $role);
     }
 
     public static function isValidPassword(string $password): bool

@@ -3,7 +3,7 @@
         <h1 class="h3 mb-3">Confirmer l’adresse e-mail</h1>
         <?php if (!empty($validToken)): ?>
             <p>Confirmez que vous souhaitez utiliser cette nouvelle adresse sur votre compte Vroum.</p>
-            <form method="post" action="/account/confirm-email">
+            <form method="post" action="/profil/email/confirmation">
                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                 <input type="hidden" name="token" value="<?= \Vroum\Support\View::escape($token) ?>">
                 <button class="btn btn-primary" type="submit">Confirmer mon adresse</button>

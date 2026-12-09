@@ -76,7 +76,7 @@ final class ProfileService
             return 'email_unavailable';
         }
 
-        $link = $baseUrl . '/account/confirm-email?token=' . rawurlencode($token);
+        $link = $baseUrl . '/profil/email/confirmation?token=' . rawurlencode($token);
         $body = "Une demande de changement d'adresse e-mail a été faite pour votre compte Vroum.\n\n"
             . "Pour confirmer cette adresse dans les 30 minutes, ouvrez ce lien :\n"
             . $link . "\n\n"

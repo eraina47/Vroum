@@ -8,9 +8,9 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR 
 
 $expected = [
     'visiteur' => ['products.view' => true, 'products.manage' => false, 'customers.view' => false, 'orders.create' => false, 'manage_accounts' => false],
-    'utilisateur' => ['products.view' => true, 'products.manage' => false, 'products.create' => false, 'customers.view' => true, 'orders.create' => true, 'manage_accounts' => false],
-    'gestionnaire' => ['products.manage' => true, 'products.create' => true, 'customers.delete' => true, 'orders.modify' => true, 'manage_accounts' => false],
-    'administrateur' => ['products.manage' => true, 'products.create' => true, 'customers.delete' => true, 'orders.modify' => true, 'manage_accounts' => true],
+    'utilisateur' => ['products.view' => true, 'view_dashboard' => false, 'products.manage' => false, 'products.create' => false, 'customers.view' => true, 'orders.create' => true, 'manage_accounts' => false],
+    'gestionnaire' => ['products.manage' => true, 'view_dashboard' => true, 'products.create' => true, 'customers.delete' => true, 'orders.modify' => true, 'manage_accounts' => false],
+    'administrateur' => ['view_dashboard' => true, 'products.manage' => true, 'products.create' => true, 'customers.delete' => true, 'orders.modify' => true, 'manage_accounts' => true],
 ];
 foreach ($expected as $role => $permissions) {
     foreach ($permissions as $permission => $allowed) {

@@ -133,6 +133,37 @@ final class UserRepository
         return $statement->rowCount() === 1;
     }
 
+    /**
+     * Change le rôle sans jamais laisser le système sans administrateur actif : retirer le rôle
+     * « administrateur » n'est possible que s'il en reste un autre, actif. La condition est dans
+     * la requête elle-même (atomique, pas de course entre deux administrateurs).
+     */
+    public function updateRoleKeepingAnAdministrator(int $id, string $role): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "user" SET role = :role
+             WHERE id = :id
+               AND (
+                   role <> \'administrateur\'
+                   OR :new_role = \'administrateur\'
+                   OR EXISTS (
+                       SELECT 1 FROM "user" AS other
+                       WHERE other.id <> :other_id
+                         AND other.role = \'administrateur\'
+                         AND other.is_active = 1
+                   )
+               )'
+        );
+        $statement->execute([
+            ':role' => $role,
+            ':id' => $id,
+            ':new_role' => $role,
+            ':other_id' => $id,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
     public function updateProfile(int $id, string $displayName, string $locale): bool
     {
         $statement = $this->pdo->prepare(

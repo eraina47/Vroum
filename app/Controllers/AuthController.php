@@ -312,7 +312,7 @@ final class AuthController
         }
 
         FlashMessage::set('success', 'Votre profil a été mis à jour.');
-        $this->redirect('/account');
+        $this->redirect('/profil');
     }
 
     public function requestEmailChange(): void
@@ -362,7 +362,7 @@ final class AuthController
             'success',
             'Un lien de confirmation a été envoyé à la nouvelle adresse. Il expire dans 30 minutes.'
         );
-        $this->redirect('/account');
+        $this->redirect('/profil');
     }
 
     public function showEmailConfirmation(): void
@@ -420,6 +420,18 @@ final class AuthController
         }
 
         $user = $_SESSION['current_user'];
+        $fields = $_POST;
+        unset($fields['_csrf']);
+        if (array_diff(
+            array_keys($fields),
+            ['current_password', 'new_password', 'password_confirmation']
+        ) !== []) {
+            // Jamais de champ supplémentaire (ex. « role ») : la requête entière est refusée.
+            \Flight::response()->status(422);
+            $this->renderPasswordChange('Seuls le mot de passe actuel et le nouveau mot de passe sont acceptés ici.');
+            return;
+        }
+
         $newPassword = $this->postString('new_password');
         if (
             $newPassword !== $this->postString('password_confirmation')
@@ -435,7 +447,7 @@ final class AuthController
         }
 
         FlashMessage::set('success', 'Votre mot de passe a été modifié.');
-        $this->redirect('/account');
+        $this->redirect('/profil');
     }
 
     public function adminUsers(): void
@@ -459,18 +471,32 @@ final class AuthController
         $userId = filter_var($id, FILTER_VALIDATE_INT);
         $role = $this->postString('role');
         $currentUserId = (int) $_SESSION['current_user']['id'];
-        if (
-            $userId === false
-            || ((int) $userId === $currentUserId && $role !== 'administrateur')
-            || !$this->auth->changeRole((int) $userId, $role)
-        ) {
+        $fields = $_POST;
+        unset($fields['_csrf']);
+        if ($userId === false || array_diff(array_keys($fields), ['role']) !== []) {
             \Flight::response()->status(422);
             $this->renderAdminUsers('Le rôle demandé ne peut pas être appliqué.');
             return;
         }
+        if ((int) $userId === $currentUserId && $role !== 'administrateur') {
+            \Flight::response()->status(422);
+            $this->renderAdminUsers('Vous ne pouvez pas retirer votre propre rôle d’administrateur.');
+            return;
+        }
+        if (!$this->auth->changeRole((int) $userId, $role)) {
+            $target = $this->users->findById((int) $userId);
+            \Flight::response()->status($target === null ? 404 : 422);
+            $this->renderAdminUsers(match (true) {
+                $target === null => 'Compte introuvable.',
+                $target['role'] === 'administrateur' && $role !== 'administrateur'
+                    => 'Impossible de retirer le dernier administrateur actif.',
+                default => 'Le rôle demandé ne peut pas être appliqué.',
+            });
+            return;
+        }
 
         FlashMessage::set('success', 'Le rôle du compte a été modifié.');
-        $this->redirect('/admin/users');
+        $this->redirect('/admin/utilisateurs');
     }
 
     public function resetPassword(string $id): void
@@ -497,7 +523,7 @@ final class AuthController
 
         $_SESSION['reset_password_flash'][(int) $userId] = $temporaryPassword;
         FlashMessage::set('success', 'Le mot de passe temporaire est prêt. Il ne sera affiché qu’une fois.');
-        $this->redirect('/admin/users/' . (int) $userId . '/reset-result');
+        $this->redirect('/admin/utilisateurs/' . (int) $userId . '/reset-result');
     }
 
     public function showResetResult(string $id): void
@@ -507,7 +533,7 @@ final class AuthController
             ? null
             : ($_SESSION['reset_password_flash'][(int) $userId] ?? null);
         if (!is_string($temporaryPassword)) {
-            $this->redirect('/admin/users');
+            $this->redirect('/admin/utilisateurs');
         }
 
         unset($_SESSION['reset_password_flash'][(int) $userId]);

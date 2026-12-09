@@ -17,7 +17,7 @@ final class Permissions
             'customers.view' => true, 'customers.create' => true, 'customers.modify' => true, 'customers.delete' => true,
             'products.view' => true, 'products.manage' => false, 'products.create' => false, 'products.modify' => false, 'products.delete' => false,
             'orders.view' => true, 'orders.create' => true, 'orders.modify' => true, 'orders.delete' => true,
-            'manage_accounts' => false, 'view_dashboard' => true, 'manage_profile' => true, 'manage_trash' => true, 'purge_trash' => false,
+            'manage_accounts' => false, 'view_dashboard' => false, 'manage_profile' => true, 'manage_trash' => true, 'purge_trash' => false,
         ],
         'gestionnaire' => [
             'customers.view' => true, 'customers.create' => true, 'customers.modify' => true, 'customers.delete' => true,

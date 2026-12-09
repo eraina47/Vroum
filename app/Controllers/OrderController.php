@@ -8,6 +8,7 @@ use Vroum\Services\RecordService;
 use Vroum\Support\Csrf;
 use Vroum\Support\FlashMessage;
 use Vroum\Support\HttpErrorResponder;
+use Vroum\Support\Period;
 use Vroum\Support\Permissions;
 use Vroum\Support\View;
 
@@ -160,9 +161,13 @@ final class OrderController
 
     public function dashboard(): void
     {
+        // Période validée par liste blanche (7j, 30j, mois) ; toute autre valeur => 7j.
+        $period = Period::forDashboard($_GET['periode'] ?? null);
+
         View::render('records/dashboard', [
             'title' => 'Tableau de bord',
-            'dashboard' => $this->records->dashboard($_SESSION['current_user'] ?? null),
+            'period' => $period,
+            'dashboard' => $this->records->dashboard($_SESSION['current_user'] ?? null, $period),
         ]);
     }
 }

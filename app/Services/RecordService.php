@@ -9,6 +9,7 @@ use Vroum\Repositories\RecordRepository;
 use Vroum\Support\FieldValidationException;
 use Vroum\Support\Permissions;
 use Vroum\Support\TrashActionRefusedException;
+use Vroum\Support\Period;
 
 final class RecordService
 {
@@ -378,9 +379,9 @@ final class RecordService
         return $trash;
     }
 
-    public function dashboard(?array $user): array
+    public function dashboard(?array $user, ?Period $period = null): array
     {
-        return $this->records->dashboard($this->ownerId($user));
+        return $this->records->dashboard($this->ownerId($user), $period ?? Period::forDashboard(null));
     }
 
     private function customerData(array $input): array

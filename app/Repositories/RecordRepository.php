@@ -8,6 +8,7 @@ use PDO;
 use PDOException;
 use RuntimeException;
 use Vroum\Support\FieldValidationException;
+use Vroum\Support\Period;
 use Vroum\Support\TrashActionRefusedException;
 
 final class RecordRepository
@@ -156,18 +157,12 @@ final class RecordRepository
         $where = [$trashOnly ? $config['deleted'] . ' IS NOT NULL' : $config['deleted'] . ' IS NULL'];
         $parameters = [];
 
-        if ($ownerId !== null && in_array($entity, ['customers', 'orders'], true)) {
+        if ($ownerId !== null && $entity === 'customers') {
             $where[] = $config['owner'] . ' = :owner_id';
             $parameters[':owner_id'] = $ownerId;
         }
-        if ($entity === 'orders' && !$trashOnly) {
-            $where[] = 'c.supprime_le IS NULL';
-            if ($ownerId !== null) {
-                $where[] = 'o.customer_hidden_at IS NULL';
-            }
-        }
-        if ($entity === 'orders' && !empty($filters['history'])) {
-            $where[] = 'o.status IN (\'terminee\', \'annulee\')';
+        if ($entity === 'orders') {
+            $this->applyOrderFilters($where, $parameters, $filters, $ownerId, $trashOnly);
         }
 
         $query = trim((string) ($filters['q'] ?? ''));
@@ -181,14 +176,6 @@ final class RecordRepository
             $where[] = '(' . implode(' OR ', $searchParts) . ')';
         }
 
-        if ($entity === 'orders' && in_array(
-            $filters['status'] ?? '',
-            ['en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee'],
-            true
-        )) {
-            $where[] = 'o.status = :status';
-            $parameters[':status'] = $filters['status'];
-        }
         if ($entity === 'products' && in_array(
             $filters['status'] ?? '',
             ['disponible', 'maintenance', 'hors_service'],
@@ -1108,37 +1095,114 @@ final class RecordRepository
         }
     }
 
-    public function dashboard(?int $ownerId): array
+    /**
+     * Chiffres du tableau de bord. Ils utilisent EXACTEMENT les mêmes filtres que la liste
+     * des réservations (applyOrderFilters) : supprime_le, client supprimé, propriétaire,
+     * réservations annulées, période. Chaque chiffre correspond donc à une URL de liste.
+     */
+    public function dashboard(?int $ownerId, Period $period): array
     {
-        $ownerFilter = $ownerId === null
-            ? ''
-            : ' AND c.user_id = :owner_id AND o.customer_hidden_at IS NULL';
-        $statement = $this->pdo->prepare(
-            'SELECT COUNT(*) AS order_count,
-                    COALESCE(SUM(CASE WHEN date(o.ordered_at) = date(\'now\') THEN 1 ELSE 0 END), 0) AS today_count,
-                    COALESCE(SUM(CASE WHEN o.status = \'en_attente\' THEN 1 ELSE 0 END), 0) AS pending_count,
-                    COALESCE(SUM(CASE WHEN o.status <> \'annulee\' THEN o.total_cents ELSE 0 END), 0) AS revenue_cents
-             FROM "order" o
-             JOIN customer c ON c.id = o.customer_id
-             WHERE o.supprime_le IS NULL AND c.supprime_le IS NULL' . $ownerFilter
-        );
-        $statement->execute($ownerId === null ? [] : [':owner_id' => $ownerId]);
-        $summary = $statement->fetch();
+        $count = function (array $filters) use ($ownerId): array {
+            $where = ['o.supprime_le IS NULL'];
+            $parameters = [];
+            $this->applyOrderFilters($where, $parameters, $filters, $ownerId, false);
+            $statement = $this->pdo->prepare(
+                'SELECT COUNT(*) AS order_count, COALESCE(SUM(o.total_cents), 0) AS total_cents
+                 FROM "order" o JOIN customer c ON c.id = o.customer_id
+                 WHERE ' . implode(' AND ', $where)
+            );
+            $statement->execute($parameters);
 
+            return $statement->fetch();
+        };
+
+        $today = $count(['periode' => 'jour', 'exclure_annulees' => '1']);
+        $revenue = $count(['periode' => $period->key, 'exclure_annulees' => '1']);
+        $pending = $count(['periode' => $period->key, 'status' => 'en_attente']);
+        $all = $count(['periode' => $period->key]);
+
+        $where = ['o.supprime_le IS NULL'];
+        $parameters = [];
+        $this->applyOrderFilters(
+            $where,
+            $parameters,
+            ['periode' => $period->key, 'exclure_annulees' => '1'],
+            $ownerId,
+            false
+        );
         $daily = $this->pdo->prepare(
-            'SELECT date(o.ordered_at) AS day,
-                    COALESCE(SUM(CASE WHEN o.status <> \'annulee\' THEN o.total_cents ELSE 0 END), 0) AS revenue_cents
-             FROM "order" o
-             JOIN customer c ON c.id = o.customer_id
-             WHERE o.supprime_le IS NULL
-               AND c.supprime_le IS NULL
-               AND date(o.ordered_at) >= date(\'now\', \'-6 days\')' . $ownerFilter . '
-             GROUP BY date(o.ordered_at)
-             ORDER BY day'
+            'SELECT date(o.ordered_at) AS day, COALESCE(SUM(o.total_cents), 0) AS revenue_cents
+             FROM "order" o JOIN customer c ON c.id = o.customer_id
+             WHERE ' . implode(' AND ', $where) . '
+             GROUP BY date(o.ordered_at)'
         );
-        $daily->execute($ownerId === null ? [] : [':owner_id' => $ownerId]);
+        $daily->execute($parameters);
+        $byDay = [];
+        foreach ($daily->fetchAll() as $row) {
+            $byDay[(string) $row['day']] = (int) $row['revenue_cents'];
+        }
+        $series = [];
+        foreach ($period->days() as $day) {
+            $series[] = ['day' => $day, 'revenue_cents' => $byDay[$day] ?? 0];
+        }
 
-        return ['summary' => $summary, 'daily' => $daily->fetchAll()];
+        return [
+            'summary' => [
+                'today_count' => (int) $today['order_count'],
+                'revenue_cents' => (int) $revenue['total_cents'],
+                'pending_count' => (int) $pending['order_count'],
+                // Non affiché : conservé pour les appelants existants.
+                'order_count' => (int) $all['order_count'],
+            ],
+            'daily' => $series,
+        ];
+    }
+
+    /**
+     * Filtres propres aux réservations, partagés par la liste ET le tableau de bord.
+     * Une seule règle pour supprime_le (réservation et client), le propriétaire et les annulées.
+     *
+     * Paramètres GET reconnus : history, status (liste blanche), periode (jour|7j|30j|mois),
+     * exclure_annulees (1). Toute autre valeur est ignorée.
+     */
+    private function applyOrderFilters(
+        array &$where,
+        array &$parameters,
+        array $filters,
+        ?int $ownerId,
+        bool $trashOnly
+    ): void {
+        if ($ownerId !== null) {
+            $where[] = 'c.user_id = :owner_id';
+            $parameters[':owner_id'] = $ownerId;
+        }
+        if (!$trashOnly) {
+            $where[] = 'c.supprime_le IS NULL';
+            if ($ownerId !== null) {
+                $where[] = 'o.customer_hidden_at IS NULL';
+            }
+        }
+        if (!empty($filters['history'])) {
+            $where[] = 'o.status IN (\'terminee\', \'annulee\')';
+        }
+        $status = $filters['status'] ?? '';
+        if (is_string($status) && in_array(
+            $status,
+            ['en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee'],
+            true
+        )) {
+            $where[] = 'o.status = :status';
+            $parameters[':status'] = $status;
+        }
+        if (($filters['exclure_annulees'] ?? null) === '1') {
+            $where[] = 'o.status <> \'annulee\'';
+        }
+        $period = Period::forList($filters['periode'] ?? null);
+        if ($period !== null) {
+            $where[] = 'date(o.ordered_at) BETWEEN :period_from AND :period_to';
+            $parameters[':period_from'] = $period->from;
+            $parameters[':period_to'] = $period->to;
+        }
     }
 
     private function orderLines(int $orderId): array

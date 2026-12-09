@@ -11,6 +11,6 @@
         ?>
         <p><code><?= \Vroum\Support\View::escape($temporaryPassword) ?></code></p>
         <p>Cette valeur ne sera affichée qu’une fois. Ne la partagez pas dans un canal public.</p>
-        <a class="btn btn-primary" href="/admin/users">Retour à la gestion des comptes</a>
+        <a class="btn btn-primary" href="/admin/utilisateurs">Retour à la gestion des comptes</a>
     </div>
 </section>
