@@ -12,7 +12,6 @@ use Vroum\Controllers\RecordController;
 use Vroum\Middleware\AuthMiddleware;
 use Vroum\Middleware\RoleMiddleware;
 use Vroum\Repositories\RecordRepository;
-use Vroum\Services\AdminPasswordResetRequestService;
 use Vroum\Services\AvailabilityService;
 use Vroum\Services\LoginRateLimiter;
 use Vroum\Services\PasswordResetService;
@@ -33,18 +32,11 @@ $passwordResetService = new PasswordResetService(
     $mailTransport,
     $baseUrl
 );
-$resetRequests = new AdminPasswordResetRequestService(
-    $pdo,
-    $userRepository,
-    $rateLimiter,
-    $passwordResetService
-);
 $authController = new AuthController(
     $authService,
     $userRepository,
     $profileService,
-    $passwordResetService,
-    $resetRequests
+    $passwordResetService
 );
 $auditLogController = new AuditLogController($auditLogService);
 $availability = new AvailabilityService($pdo);
@@ -58,14 +50,22 @@ $authenticated = new AuthMiddleware($userRepository);
 // Seules les pages de changement de mot de passe restent accessibles quand il est imposé.
 $authenticatedForPasswordChange = new AuthMiddleware($userRepository, true);
 
+// Les pages d'erreur sont rendues dans un tampon puis envoyées via la réponse Flight,
+// sinon une URL inconnue renvoyait une page vide avec le statut 200.
 \Flight::map('notFound', static function (): void {
+    ob_start();
     HttpErrorResponder::notFound();
+    $body = (string) ob_get_clean();
+    \Flight::response()->clearBody()->status(404)->write($body)->send();
 });
 \Flight::map('error', static function (\Throwable $exception): void {
+    ob_start();
     HttpErrorResponder::serverError($exception);
+    $body = (string) ob_get_clean();
+    \Flight::response()->clearBody()->status(500)->write($body)->send();
 });
 
-\Flight::route('GET /', [$authController, 'showLogin']);
+\Flight::route('GET /', [$catalogController, 'index']);
 \Flight::route('GET /login', [$authController, 'showLogin']);
 \Flight::route('POST /login', [$authController, 'login']);
 \Flight::route('GET /register', [$authController, 'showRegister']);
@@ -75,8 +75,6 @@ $authenticatedForPasswordChange = new AuthMiddleware($userRepository, true);
 \Flight::route('POST /renvoyer-verification', [$authController, 'resendEmailVerification']);
 \Flight::route('GET /forgot-password', [$authController, 'showForgotPassword']);
 \Flight::route('POST /forgot-password', [$authController, 'requestPasswordReset']);
-\Flight::route('GET /reset-password/@token', [$authController, 'showPasswordReset']);
-\Flight::route('POST /reset-password/@token', [$authController, 'resetPasswordByToken']);
 
 \Flight::route('GET /visiter', [$catalogController, 'index']);
 \Flight::route('GET /catalogue', [$catalogController, 'index']);
@@ -233,9 +231,4 @@ $authenticatedForPasswordChange = new AuthMiddleware($userRepository, true);
 
 \Flight::group('/admin/journal', static function () use ($auditLogController): void {
     \Flight::route('GET /', [$auditLogController, 'index']);
-}, [$authenticated, new RoleMiddleware('manage_accounts')]);
-
-\Flight::group('/admin/password-reset-requests', static function () use ($authController): void {
-    \Flight::route('GET /', [$authController, 'adminPasswordResetRequests']);
-    \Flight::route('POST /@id:[0-9]+/approve', [$authController, 'approvePasswordResetRequest']);
 }, [$authenticated, new RoleMiddleware('manage_accounts')]);

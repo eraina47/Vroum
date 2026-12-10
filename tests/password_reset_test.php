@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Vroum\Repositories\UserRepository;
-use Vroum\Services\AdminPasswordResetRequestService;
 use Vroum\Services\LoginRateLimiter;
 use Vroum\Services\MailTransport;
 use Vroum\Services\PasswordResetService;
@@ -167,49 +166,34 @@ if (count($mailer->messages) !== $messagesBeforeUnknown + 5) {
     throw new RuntimeException('La limite de tentatives de réinitialisation ne bloque pas les demandes répétées.');
 }
 
-$adminRequests = new AdminPasswordResetRequestService(
-    $pdo,
-    $users,
-    new LoginRateLimiter($pdo),
-    $service
-);
-if ($adminRequests->request('approval@example.test', '192.0.2.25') !== 'request_processed') {
-    throw new RuntimeException('La demande de réinitialisation à valider a échoué.');
+// Réinitialisation directe : e-mail + nouveau mot de passe + confirmation, sans validation admin.
+$ip = '192.0.2.30';
+$checks = [
+    ['bad-email', 'new-password-value-1', 'new-password-value-1', 'invalid_email'],
+    ['approval@example.test', 'new-password-value-1', 'different-value-123', 'password_mismatch'],
+    ['approval@example.test', 'short', 'short', 'invalid_password'],
+    ['nobody@example.test', 'new-password-value-1', 'new-password-value-1', 'unknown_account'],
+];
+foreach ($checks as [$mail, $pwd, $confirm, $expected]) {
+    if ($service->resetByEmail($mail, $pwd, $confirm, $ip) !== $expected) {
+        throw new RuntimeException('Réinitialisation directe : résultat inattendu (attendu ' . $expected . ') pour ' . $mail . '.');
+    }
 }
-$pendingRequests = $adminRequests->pending();
-if (count($pendingRequests) !== 1 || $pendingRequests[0]['email'] !== 'approval@example.test') {
-    throw new RuntimeException('La demande en attente n’apparaît pas dans la file administrateur.');
+$before = $pdo->query('SELECT password_hash, session_version FROM "user" WHERE email = "approval@example.test"')->fetch();
+if ($service->resetByEmail(' APPROVAL@example.test ', 'direct-new-password', 'direct-new-password', $ip) !== 'password_reset') {
+    throw new RuntimeException('La réinitialisation directe valide a échoué.');
 }
-if ($adminRequests->approve((int) $pendingRequests[0]['id']) !== 'link_sent') {
-    throw new RuntimeException('L’approbation administrateur n’a pas envoyé le lien.');
-}
-$approvalMessage = $mailer->messages[count($mailer->messages) - 1] ?? null;
+$after = $pdo->query('SELECT password_hash, session_version FROM "user" WHERE email = "approval@example.test"')->fetch();
 if (
-    !is_array($approvalMessage)
-    || $approvalMessage['recipient'] !== 'approval@example.test'
-    || preg_match('/\/reset-password\/([a-f0-9]{64})/', $approvalMessage['body'], $matches) !== 1
-    || $adminRequests->pending() !== []
-    || $service->reset($matches[1], 'approved-new-password', 'approved-new-password', 'approval@example.test')
-        !== 'password_reset'
+    $after['password_hash'] === $before['password_hash']
+    || !password_verify('direct-new-password', $after['password_hash'])
+    || (int) $after['session_version'] !== (int) $before['session_version'] + 1
 ) {
-    throw new RuntimeException('Le lien approuvé est incorrect ou la demande n’a pas été supprimée.');
+    throw new RuntimeException('Le nouveau mot de passe n’est pas enregistré ou les anciennes sessions restent valides.');
 }
-
-$mailer->fail = true;
-if ($adminRequests->request('mail-failure@example.test', '192.0.2.26') !== 'request_processed') {
-    throw new RuntimeException('La demande de réinitialisation de secours a échoué.');
-}
-$failedRequest = $adminRequests->pending();
-if (
-    count($failedRequest) !== 1
-    || $adminRequests->approve((int) $failedRequest[0]['id']) !== 'mail_unavailable'
-    || count($adminRequests->pending()) !== 1
-) {
-    throw new RuntimeException('Une erreur SMTP n’a pas conservé la demande pour réessai.');
-}
-$mailer->fail = false;
-if ($adminRequests->approve((int) $failedRequest[0]['id']) !== 'link_sent') {
-    throw new RuntimeException('La demande conservée n’a pas pu être réessayée.');
+$pdo->exec('UPDATE "user" SET is_active = 0 WHERE email = "mail-failure@example.test"');
+if ($service->resetByEmail('mail-failure@example.test', 'direct-new-password', 'direct-new-password', $ip) !== 'unknown_account') {
+    throw new RuntimeException('Un compte désactivé a pu réinitialiser son mot de passe.');
 }
 
 echo "Tests de réinitialisation du mot de passe réussis.\n";

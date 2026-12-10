@@ -81,8 +81,8 @@ try {
     check($page['status'] === 200 && str_contains($page['body'], 'Gestion des comptes'), 'GET /admin/utilisateurs : 200');
     $menu = $admin->request('GET', '/accueil')['body'];
     check(
-        preg_match('#Demandes de réinitialisation</a>\s*<a class="nav-link" href="/admin/utilisateurs">#', $menu) === 1,
-        'le lien du menu est à côté de « Demandes de réinitialisation »'
+        str_contains($menu, 'href="/admin/utilisateurs"') && !str_contains($menu, 'password-reset-requests'),
+        'le menu contient les comptes et plus les demandes de réinitialisation'
     );
     $csrf = $admin->csrf('/admin/utilisateurs');
 

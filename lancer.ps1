@@ -51,5 +51,5 @@ if ($Seed) {
 }
 
 Write-Host 'Application disponible sur http://127.0.0.1:8000'
-& php -S 127.0.0.1:8000 -t public public\index.php
+& php -d "session.save_path=$env:TEMP" -S 127.0.0.1:8000 -t public public\index.php
 exit $LASTEXITCODE

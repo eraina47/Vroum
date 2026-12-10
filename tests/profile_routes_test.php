@@ -92,7 +92,7 @@ try {
     }
     $result = $alice->request('POST', '/profil', ['_csrf' => $csrf, 'display_name' => 'Pirate', 'locale' => 'fr', 'role' => ['administrateur']]);
     check($result['status'] === 422 && $row($aliceId)['role'] === 'utilisateur', 'role envoyé comme tableau : refusé, rôle inchangé');
-    check($alice->request('GET', '/admin/password-reset-requests')['status'] === 403, 'aucun accès administrateur obtenu après la falsification');
+    check($alice->request('GET', '/admin/utilisateurs')['status'] === 403, 'aucun accès administrateur obtenu après la falsification');
 
     $result = $alice->request('POST', '/profil', ['_csrf' => 'invalide', 'display_name' => 'X', 'locale' => 'fr']);
     check($result['status'] === 400 && $row($aliceId)['display_name'] === 'Alice Modifiée', 'jeton CSRF invalide : refusé (400)');

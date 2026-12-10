@@ -23,7 +23,7 @@ final class CatalogController
     {
         $currentUser = $_SESSION['current_user'] ?? null;
         if (is_array($currentUser) && ($currentUser['role'] ?? null) !== 'visiteur') {
-            header('Location: /accueil', true, 303);
+            \Flight::redirect('/accueil', 303);
             return;
         }
 

@@ -17,7 +17,7 @@ $rentalDays = $entity === 'orders'
     )->format('%a')
     : 0;
 ?>
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title) ?></h1>
     <a class="btn btn-outline-secondary"
        href="<?= \Vroum\Support\View::escape($backUrl ?? $returnUrl ?? $prefix) ?>">Retour à la liste</a>
@@ -115,7 +115,7 @@ $rentalDays = $entity === 'orders'
         <?php if ($entity === 'orders'
             && $record['status'] === 'en_attente'
             && \Vroum\Support\Permissions::canAccessAllRecords($role)): ?>
-            <div class="d-flex gap-2 mb-3">
+            <div class="d-flex flex-wrap gap-2 mb-3">
                 <form method="post" action="/commandes/<?= (int) $record['id'] ?>/decision">
                     <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                     <input type="hidden" name="decision" value="confirm">

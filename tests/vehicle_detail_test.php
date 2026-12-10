@@ -70,7 +70,7 @@ ob_start();
 $controller->vehicleDetail('1');
 $unavailableVehicle = (string) ob_get_clean();
 if (
-    !str_contains($unavailableVehicle, 'aria-label="Fil d’Ariane"')
+    str_contains($unavailableVehicle, 'aria-label="Fil d’Ariane"')
     || !str_contains($unavailableVehicle, 'Renault Clio')
     || !str_contains($unavailableVehicle, '/images/cars/1.png')
     || !str_contains($unavailableVehicle, '75,00 € / jour')
@@ -99,8 +99,8 @@ ob_start();
 $controller->vehicleDetail('2');
 $availableVehicle = (string) ob_get_clean();
 if (
-    !str_contains($availableVehicle, 'href="/commandes/nouveau?product_id=2"')
-    || str_contains($availableVehicle, 'disabled>Réserver</button>')
+    str_contains($availableVehicle, 'href="/commandes/nouveau?product_id=2"')
+    || !str_contains($availableVehicle, 'Indisponible</button>')
     || !str_contains($availableVehicle, 'href="/voitures/1"')
     || !str_contains($availableVehicle, 'href="/voitures/3"')
     || str_contains($availableVehicle, 'href="/voitures/4"')

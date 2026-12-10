@@ -255,7 +255,7 @@ La migration `database/migrations/20261209_vehicle_release.php` ajoute le suivi 
 - `GET /dashboard` (permission `view_dashboard`, pour les gestionnaires et les administrateurs) : 3 chiffres (réservations du jour, chiffre d'affaires, en attente) et un graphique. La période se choisit avec `?periode=7j|30j|mois` (`7j` par défaut, seules ces valeurs sont permises). Chaque chiffre est un lien vers `/commandes` avec les mêmes filtres (`periode`, `status`, `exclure_annulees=1`). La liste et le tableau de bord utilisent la même règle dans `RecordRepository::applyOrderFilters`. Test : `composer test:dashboard`.
 - Profil (permission `manage_profile`) : `GET/POST /profil`, `GET/POST /profil/mot-de-passe`, `POST /profil/email`, `GET/POST /profil/email/confirmation`. Aucun champ `role` n'est accepté, il faut l'ancien mot de passe, et le changement d'e-mail se confirme avec un lien. Test : `composer test:profile-routes`.
 - Administration des comptes (permission `manage_accounts`) : `GET /admin/utilisateurs`, `POST /admin/utilisateurs/{id}/role`, `POST /admin/utilisateurs/{id}/reset-password`, `GET /admin/utilisateurs/{id}/reset-result`. Un administrateur ne peut pas se retirer son propre rôle ni retirer le dernier administrateur actif (c'est vérifié dans `UserRepository::updateRoleKeepingAnAdministrator`). Test : `composer test:admin-users`.
-- Demandes de nouveau mot de passe (permission `manage_accounts`) : `GET /admin/password-reset-requests` et `POST /admin/password-reset-requests/{id}/approve`.
+- Mot de passe oubli� (public) : `GET /forgot-password` puis `POST /forgot-password`. Le client saisit son e-mail, son nouveau mot de passe et la confirmation ; le changement est imm�diat, sans validation par un administrateur.
 
 ## E-mails
 

@@ -183,6 +183,28 @@ final class UserRepository
         });
     }
 
+    public function resetPasswordDirectly(int $id, string $passwordHash): bool
+    {
+        return $this->inTransaction(function () use ($id, $passwordHash): bool {
+            $statement = $this->pdo->prepare(
+                'UPDATE "user"
+                 SET password_hash = :password_hash,
+                     must_change_password = 0,
+                     session_version = session_version + 1,
+                     password_reset_token_hash = NULL,
+                     password_reset_expires_at = NULL
+                 WHERE id = :id AND is_active = 1'
+            );
+            $statement->execute([':password_hash' => $passwordHash, ':id' => $id]);
+            if ($statement->rowCount() !== 1) {
+                return false;
+            }
+            $this->audit->record(null, 'user', $id, 'password_changed');
+
+            return true;
+        });
+    }
+
     public function updateRole(int $id, string $role): bool
     {
         $statement = $this->pdo->prepare(

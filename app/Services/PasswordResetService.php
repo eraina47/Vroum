@@ -41,6 +41,41 @@ final class PasswordResetService
         return 'request_processed';
     }
 
+    /**
+     * Réinitialisation directe : le client saisit son e-mail, son nouveau mot de passe et sa confirmation.
+     * Aucune validation par un administrateur.
+     */
+    public function resetByEmail(string $email, string $password, string $confirmation, string $ipAddress): string
+    {
+        $email = AuthService::normalizeEmail($email);
+        if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return 'invalid_email';
+        }
+
+        $keys = $this->rateLimiter->keys($email, $ipAddress);
+        if ($this->rateLimiter->isBlocked($keys)) {
+            return 'too_many_attempts';
+        }
+        if ($password !== $confirmation) {
+            return 'password_mismatch';
+        }
+        if (!AuthService::isValidPassword($password)) {
+            return 'invalid_password';
+        }
+
+        $user = $this->users->findByEmail($email);
+        if ($user === null || (int) $user['is_active'] !== 1) {
+            $this->rateLimiter->recordFailure($keys);
+            return 'unknown_account';
+        }
+
+        if (!$this->users->resetPasswordDirectly((int) $user['id'], AuthService::hashPasswordForStorage($password))) {
+            return 'unknown_account';
+        }
+
+        return 'password_reset';
+    }
+
     public function sendApprovedResetLink(int $userId): bool
     {
         $user = $this->users->findById($userId);

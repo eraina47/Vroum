@@ -6,19 +6,19 @@ $paginationUrl = static function (int $targetPage) use ($catalogPath, $queryPara
     return $catalogPath . '?' . http_build_query($parameters);
 };
 ?>
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title ?? 'Catalogue des voitures') ?></h1>
-</div>
-
-<?php if (!empty($isHome)): ?>
-    <form class="input-group mb-4" method="get" action="/accueil">
-        <label class="visually-hidden" for="catalog_q">Nom de la voiture</label>
-        <input class="form-control" id="catalog_q" name="q" type="search" maxlength="120"
-               placeholder="Nom de la voiture"
-               value="<?= \Vroum\Support\View::escape($filters['q']) ?>">
-        <button class="btn btn-primary" type="submit">Rechercher</button>
-    </form>
-<?php endif; ?>
+<section class="hero">
+    <h1><?= \Vroum\Support\View::escape($title ?? 'Catalogue des voitures') ?></h1>
+    <p class="lead">Trouvez la voiture idéale, comparez les prix par jour et réservez en quelques clics.</p>
+    <?php if (!empty($isHome)): ?>
+        <form class="search-bar" method="get" action="/accueil">
+            <label class="visually-hidden" for="catalog_q">Nom de la voiture</label>
+            <input class="form-control" id="catalog_q" name="q" type="search" maxlength="120"
+                   placeholder="Nom de la voiture"
+                   value="<?= \Vroum\Support\View::escape($filters['q']) ?>">
+            <button class="btn btn-primary" type="submit">Rechercher</button>
+        </form>
+    <?php endif; ?>
+</section>
 
 <?php if (!empty($filters['pickup_location'])): ?>
     <p class="small text-muted">
@@ -71,7 +71,7 @@ $paginationUrl = static function (int $targetPage) use ($catalogPath, $queryPara
                         </dl>
                         <?php if (!empty($product['is_available'])): ?>
                             <span class="badge text-bg-success">
-                                <span aria-hidden="true">✓</span> Disponible
+                                Disponible
                             </span>
                         <?php else: ?>
                             <span class="badge text-bg-danger">
