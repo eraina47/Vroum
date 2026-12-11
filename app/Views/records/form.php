@@ -23,7 +23,7 @@ $fieldFeedback = static function (string $field) use ($fieldError): void {
 };
 $moneyValue = static fn (mixed $value): string => is_string($value)
     ? $value
-    : (is_int($value) ? number_format($value / 100, 2, '.', '') : '');
+    : (is_int($value) ? (string) $value : '');
 $role = is_array($currentUser ?? null) ? ($currentUser['role'] ?? null) : null;
 $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
 ?>
@@ -107,8 +107,8 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                 $selectInput('col-md-4', 'transmission', 'Transmission', ['manuelle' => 'Manuelle', 'automatique' => 'Automatique'], $values['transmission'] ?? '');
                 $selectInput('col-md-4', 'fuel', 'Carburant', ['essence' => 'Essence', 'diesel' => 'Diesel', 'hybride' => 'Hybride', 'électrique' => 'Électrique'], $values['fuel'] ?? '');
                 $textInput('col-md-4', 'luggage', 'Bagages', 'type="number" min="0" max="100" required', $values['luggage'] ?? '');
-                $textInput('col-md-4', 'price_per_day', 'Prix par jour (€)', 'type="number" min="0" step="0.01" required', $moneyValue($values['price_per_day'] ?? null));
-                $textInput('col-md-4', 'deposit_amount', 'Dépôt de garantie (€)', 'type="number" min="0" step="0.01" required', $moneyValue($values['deposit_amount'] ?? null));
+                $textInput('col-md-4', 'price_per_day', 'Prix par jour (Ar)', 'type="number" min="0" step="1" required', $moneyValue($values['price_per_day'] ?? null));
+                $textInput('col-md-4', 'deposit_amount', 'Dépôt de garantie (Ar)', 'type="number" min="0" step="1" required', $moneyValue($values['deposit_amount'] ?? null));
                 $selectInput('col-md-4', 'status', 'Statut', ['disponible' => 'Disponible', 'maintenance' => 'Maintenance', 'hors_service' => 'Hors service'], $values['status'] ?? 'disponible');
                 $textInput('col-md-6', 'image_path', 'Chemin de l’image', 'maxlength="500"', $values['image_path'] ?? '');
                 ?>
@@ -250,11 +250,11 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                                 <option value="">Aucun</option>
                                 <?php foreach ($products as $product): ?>
                                     <option value="<?= (int) $product['id'] ?>"
-                                        data-price-cents="<?= (int) $product['price_per_day'] ?>"
-                                        data-deposit-cents="<?= (int) $product['deposit_amount'] ?>"
+                                        data-price="<?= (int) $product['price_per_day'] ?>"
+                                        data-deposit="<?= (int) $product['deposit_amount'] ?>"
                                         <?= (string) ($values['product_id'][$index] ?? '') === (string) $product['id'] ? 'selected' : '' ?>>
                                         <?= \Vroum\Support\View::escape($product['brand'] . ' ' . $product['model']) ?> —
-                                        <?= number_format((int) $product['price_per_day'] / 100, 2, ',', ' ') ?> € / jour
+                                        <?= \Vroum\Support\Money::format((int) $product['price_per_day']) ?> / jour
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -278,13 +278,13 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                                     <input class="form-check-input" id="option_<?= $index ?>_<?= $optionId ?>"
                                            name="option_ids[<?= $index ?>][]" type="checkbox"
                                            value="<?= $optionId ?>"
-                                           data-price-cents="<?= (int) $rentalOption['price_cents'] ?>"
+                                           data-price="<?= (int) $rentalOption['price_ariary'] ?>"
                                            data-billing-mode="<?= \Vroum\Support\View::escape($rentalOption['billing_mode']) ?>"
                                            data-option-name="<?= \Vroum\Support\View::escape($rentalOption['name']) ?>"
                                            <?= $optionChecked ? 'checked' : '' ?>>
                                     <label class="form-check-label" for="option_<?= $index ?>_<?= $optionId ?>">
                                         <?= \Vroum\Support\View::escape($rentalOption['name']) ?> —
-                                        <?= number_format((int) $rentalOption['price_cents'] / 100, 2, ',', ' ') ?> €<?= $billingText ?>
+                                        <?= \Vroum\Support\Money::format((int) $rentalOption['price_ariary']) ?><?= $billingText ?>
                                     </label>
                                 </div>
                             <?php endforeach; ?>
@@ -308,13 +308,13 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                                     <dt class="col-sm-4">Durée</dt>
                                     <dd class="col-sm-8" id="summary-days">—</dd>
                                     <dt class="col-sm-4">Prix par jour</dt>
-                                    <dd class="col-sm-8" id="summary-daily-price">0,00 €</dd>
+                                    <dd class="col-sm-8" id="summary-daily-price">0 Ar</dd>
                                     <dt class="col-sm-4">Options</dt>
                                     <dd class="col-sm-8" id="summary-options">Aucune</dd>
                                     <dt class="col-sm-4">Total estimé</dt>
-                                    <dd class="col-sm-8 fw-semibold" id="summary-total">0,00 €</dd>
+                                    <dd class="col-sm-8 fw-semibold" id="summary-total">0 Ar</dd>
                                     <dt class="col-sm-4">Caution</dt>
-                                    <dd class="col-sm-8" id="summary-deposit">0,00 €</dd>
+                                    <dd class="col-sm-8" id="summary-deposit">0 Ar</dd>
                                 </dl>
                             </div>
                         </section>
@@ -334,11 +334,7 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                         const returned = document.getElementById('return_date');
                         const carSelects = [...form.querySelectorAll('select[name="product_id[]"]')];
                         const duplicateError = document.getElementById('duplicate-car-error');
-                        const formatter = new Intl.NumberFormat('fr-FR', {
-                            style: 'currency',
-                            currency: 'EUR'
-                        });
-                        const money = cents => formatter.format(cents / 100);
+                        const money = amount => `${String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} Ar`;
 
                         const updateSummary = () => {
                             let days = 0;
@@ -360,10 +356,10 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                                 if (!select.value) return;
                                 selectedCars.set(select.value, (selectedCars.get(select.value) || 0) + 1);
                                 const car = select.selectedOptions[0];
-                                dailyPrice += Number(car.dataset.priceCents || 0);
-                                deposit += Number(car.dataset.depositCents || 0);
+                                dailyPrice += Number(car.dataset.price || 0);
+                                deposit += Number(car.dataset.deposit || 0);
                                 form.querySelectorAll(`input[name="option_ids[${index}][]"]:checked`).forEach(option => {
-                                    const price = Number(option.dataset.priceCents || 0);
+                                    const price = Number(option.dataset.price || 0);
                                     const name = option.dataset.optionName;
                                     if (option.dataset.billingMode === 'per_day') {
                                         optionsPerDay += price;
@@ -432,7 +428,7 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                                 <?= \Vroum\Support\View::escape(implode(', ', array_column($record['lines'], 'name'))) ?></p>
                         <?php endif; ?>
                         <p class="mb-0 text-muted">Total actuel :
-                            <?= number_format((int) ($record['total_cents'] ?? 0) / 100, 2, ',', ' ') ?> €
+                            <?= \Vroum\Support\Money::format((int) ($record['total_ariary'] ?? 0)) ?>
                             (recalculé à l’enregistrement si les dates changent).</p>
                     </div>
                     <?php if ($datesLocked): ?>

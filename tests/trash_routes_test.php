@@ -137,7 +137,7 @@ function makeVehicle(RecordService $service, array $actor, string $plate, string
     return $service->create('products', [
         'category_id' => '1', 'brand' => 'Toyota', 'model' => $model, 'year' => '2023', 'seats' => '5',
         'transmission' => 'manuelle', 'fuel' => 'essence', 'doors' => '5', 'luggage' => '2',
-        'air_conditioning' => '1', 'price_per_day' => '89.99', 'deposit_amount' => '300.00',
+        'air_conditioning' => '1', 'price_per_day' => '8999', 'deposit_amount' => '30000',
         'status' => 'disponible', 'plate_number' => $plate, 'description' => '',
     ], $actor);
 }

@@ -49,7 +49,7 @@ $service = new RecordService(new RecordRepository($pdo), new AvailabilityService
 $makeCar = static fn (int $n): int => $service->create('products', [
     'category_id' => (string) $categoryId, 'brand' => 'Toyota', 'model' => 'Yaris ' . $n, 'year' => '2023',
     'seats' => '5', 'transmission' => 'manuelle', 'fuel' => 'essence', 'doors' => '5', 'luggage' => '2',
-    'air_conditioning' => '1', 'price_per_day' => '50.00', 'deposit_amount' => '300.00',
+    'air_conditioning' => '1', 'price_per_day' => '5000', 'deposit_amount' => '30000',
     'status' => 'disponible', 'plate_number' => sprintf('AA-%03d-AA', $n), 'description' => '',
 ], $manager);
 $customerBeta = $service->create('customers', ['name' => 'Client Beta', 'email' => '', 'phone' => '', 'address' => ''], $manager);
@@ -77,7 +77,7 @@ $makeOrder = static function (
     ], $user);
     $orderedAt = $today->modify('-' . $daysAgo . ' days')->setTime(10, 30)->format('Y-m-d\TH:i:s.000\Z');
     $statement = $pdo->prepare(
-        'UPDATE "order" SET status = :status, total_cents = :total, ordered_at = :ordered_at,
+        'UPDATE "order" SET status = :status, total_ariary = :total, ordered_at = :ordered_at,
                 supprime_le = :deleted WHERE id = :id'
     );
     $statement->execute([
@@ -122,7 +122,7 @@ $listTotals = static function (string $href, array $user) use ($service): array 
         $rows = $service->list('orders', $query + ['page' => (string) $page], $user);
         foreach ($rows as $row) {
             $count++;
-            $total += (int) $row['total_cents'];
+            $total += (int) $row['total_ariary'];
             $references[] = (string) $row['reference'];
         }
         if (count($rows) < 25) {
@@ -193,10 +193,10 @@ try {
     // Aujourd'hui, hors annulées, hors supprimées, hors client supprimé : 10000 + 5000 + 2500.
     check($metric($body, 'today')['value'] === 3, 'réservations du jour = 3 (annulée, supprimée et client supprimé exclus)');
     // 7 jours, hors annulées : 10000 + 5000 + 20000 + 3000 + 2500 + 1200.
-    check($metric($body, 'revenue')['value'] === 41700, 'chiffre d’affaires 7 jours = 417,00 € (annulées et supprimées exclues)');
+    check($metric($body, 'revenue')['value'] === 41700, 'chiffre d’affaires 7 jours = 41 700 Ar (annulées et supprimées exclues)');
     check($metric($body, 'pending')['value'] === 3, 'en attente (7 jours) = 3');
     $body30 = $managerBrowser->request('GET', '/dashboard?periode=30j')['body'];
-    check($metric($body30, 'revenue')['value'] === 41700 + 40000 + 1500, 'chiffre d’affaires 30 jours = 831,00 € (la réservation à 40 jours est exclue)');
+    check($metric($body30, 'revenue')['value'] === 41700 + 40000 + 1500, 'chiffre d’affaires 30 jours = 83 200 Ar (la réservation à 40 jours est exclue)');
     check($metric($body30, 'pending')['value'] === 4, 'en attente (30 jours) = 4');
 
     // 4. Égalité tableau de bord / liste, pour chaque période et chaque rôle ----------------

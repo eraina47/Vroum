@@ -58,10 +58,10 @@ $rentalDays = $entity === 'orders'
                 </dd>
                 <dt class="col-sm-3">Statut</dt><dd class="col-sm-9"><?= \Vroum\Support\View::escape($record['status']) ?></dd>
                 <dt class="col-sm-3">Dépôt de garantie</dt>
-                <dd class="col-sm-9"><?= number_format((int) $record['deposit_amount'] / 100, 2, ',', ' ') ?> €</dd>
+                <dd class="col-sm-9"><?= \Vroum\Support\Money::format((int) $record['deposit_amount']) ?></dd>
             </dl>
             <p class="fs-4 fw-semibold">
-                <?= number_format((int) $record['price_per_day'] / 100, 2, ',', ' ') ?> € / jour
+                <?= \Vroum\Support\Money::format((int) $record['price_per_day']) ?> / jour
             </p>
         <?php else: ?>
             <h2 class="h4">Réservation <?= \Vroum\Support\View::escape($record['reference']) ?></h2>
@@ -91,23 +91,18 @@ $rentalDays = $entity === 'orders'
                                 <?php endif; ?>
                             </td>
                             <td><?= (int) $line['quantity'] ?></td>
-                            <td><?= number_format((int) $line['unit_price_cents'] / 100, 2, ',', ' ') ?> €</td>
+                            <td><?= \Vroum\Support\Money::format((int) $line['unit_price_ariary']) ?></td>
                             <td><?= \Vroum\Support\View::escape($line['rental_options'] ?: 'Aucune') ?></td>
                             <td class="text-end">
-                                <?= number_format(
-                                    ((int) $line['unit_price_cents'] * $rentalDays
-                                        + (int) $line['options_total_cents'])
-                                        * (int) $line['quantity'] / 100,
-                                    2,
-                                    ',',
-                                    ' '
-                                ) ?> €
+                                <?= \Vroum\Support\Money::format(((int) $line['unit_price_ariary'] * $rentalDays
+                                        + (int) $line['options_total_ariary'])
+                                        * (int) $line['quantity']) ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
                     <tfoot><tr><th colspan="4">Total</th>
-                        <th class="text-end"><?= number_format((int) $record['total_cents'] / 100, 2, ',', ' ') ?> €</th></tr></tfoot>
+                        <th class="text-end"><?= \Vroum\Support\Money::format((int) $record['total_ariary']) ?></th></tr></tfoot>
                 </table>
             </div>
         <?php endif; ?>

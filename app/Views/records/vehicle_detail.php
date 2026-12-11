@@ -39,10 +39,10 @@
         <div class="card shadow-sm">
             <div class="card-body">
                 <p class="fs-4 fw-semibold mb-1">
-                    <?= number_format((int) $vehicle['price_per_day'] / 100, 2, ',', ' ') ?> € / jour
+                    <?= \Vroum\Support\Money::format((int) $vehicle['price_per_day']) ?> / jour
                 </p>
                 <p class="text-muted">
-                    Caution : <?= number_format((int) $vehicle['deposit_amount'] / 100, 2, ',', ' ') ?> €
+                    Caution : <?= \Vroum\Support\Money::format((int) $vehicle['deposit_amount']) ?>
                 </p>
 
                 <?php if ($canManageAvailability ?? false): ?>
@@ -92,7 +92,7 @@
                 <li class="list-inline-item">
                     <span class="badge text-bg-light border">
                         <?= \Vroum\Support\View::escape($option['name']) ?> —
-                        <?= number_format((int) $option['price_cents'] / 100, 2, ',', ' ') ?> €<?= $option['billing_mode'] === 'per_day' ? ' / jour' : ' forfaitaire' ?>
+                        <?= \Vroum\Support\Money::format((int) $option['price_ariary']) ?><?= $option['billing_mode'] === 'per_day' ? ' / jour' : ' forfaitaire' ?>
                     </span>
                 </li>
             <?php endforeach; ?>
@@ -136,7 +136,7 @@
                                 <?= \Vroum\Support\View::escape($similarVehicle['brand'] . ' ' . $similarVehicle['model']) ?>
                             </h3>
                             <p class="mb-0">
-                                <?= number_format((int) $similarVehicle['price_per_day'] / 100, 2, ',', ' ') ?> € / jour
+                                <?= \Vroum\Support\Money::format((int) $similarVehicle['price_per_day']) ?> / jour
                             </p>
                         </div>
                     </a>

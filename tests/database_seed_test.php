@@ -81,7 +81,7 @@ $reservationDatesValid = count(array_filter(
             default => false,
         };
     }
-)) === 8;
+)) === 10;
 if (
     $categoryNames !== ['Citadine', 'Berline', 'SUV', '4x4', 'Minibus', 'Utilitaire']
     || count($vehicles) !== 12
@@ -91,20 +91,20 @@ if (
         static fn (array $vehicle): string => $vehicle['brand'] . ' ' . $vehicle['model'],
         $vehicles
     ) !== $expectedVehicleNames
-    || $customers !== 5
-    || count($users) !== 3
-    || array_column($users, 'role') !== ['administrateur', 'gestionnaire', 'visiteur']
+    || $customers !== 6
+    || count($users) !== 4
+    || array_column($users, 'role') !== ['administrateur', 'utilisateur', 'gestionnaire', 'visiteur']
     || array_filter(
         $users,
         static fn (array $user): bool => !password_verify($password, $user['password_hash'])
     ) !== []
-    || count($reservations) !== 8
-    || ($reservationStatusCounts['terminee'] ?? 0) !== 3
+    || count($reservations) !== 10
+    || ($reservationStatusCounts['terminee'] ?? 0) !== 4
     || ($reservationStatusCounts['en_cours'] ?? 0) !== 2
-    || ($reservationStatusCounts['confirmee'] ?? 0) !== 2
+    || ($reservationStatusCounts['confirmee'] ?? 0) !== 3
     || ($reservationStatusCounts['en_attente'] ?? 0) !== 1
     || !$reservationDatesValid
-    || $reservationLines !== 8
+    || $reservationLines !== 10
     || $pdo->query('PRAGMA foreign_key_check')->fetchAll() !== []
 ) {
     throw new RuntimeException(
@@ -132,6 +132,30 @@ if (
     || View::productImage(['image_path' => '/images/cars/1.png']) !== '/images/cars/placeholder.png'
 ) {
     throw new RuntimeException('Le placeholder de véhicule est absent ou le fallback ne fonctionne pas.');
+}
+
+$client = $pdo->query(
+    'SELECT u.role, u.email_verified_at, o.status
+     FROM "user" u
+     JOIN customer c ON c.user_id = u.id
+     JOIN "order" o ON o.customer_id = c.id
+     WHERE u.email = \'client@example.test\'
+     ORDER BY o.pickup_date'
+)->fetchAll();
+if (
+    array_column($client, 'status') !== ['terminee', 'confirmee']
+    || $client[0]['role'] !== 'utilisateur'
+    || $client[0]['email_verified_at'] === null
+) {
+    throw new RuntimeException('Le compte client de démonstration est incorrect.');
+}
+for ($id = 1; $id <= 12; $id++) {
+    if (View::vehicleImagePath($id, '/images/cars/' . $id . '.png') !== '/images/cars/' . $id . '.png') {
+        throw new RuntimeException('Photo manquante pour le véhicule ' . $id . '.');
+    }
+}
+if (View::vehicleImagePath(999, '/images/cars/999.png') !== '/images/cars/placeholder.png') {
+    throw new RuntimeException('Une photo manquante doit afficher le placeholder.');
 }
 
 echo "Seed des véhicules, comptes, réservations et placeholder validé.\n";

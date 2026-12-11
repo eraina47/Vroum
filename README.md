@@ -26,9 +26,9 @@ Le total se calcule avec le prix par jour copié dans la réservation, plus les 
 
 | Option | Prix |
 |---|---|
-| GPS | 5 € par jour |
-| Conducteur supplémentaire | 10 € (forfait) |
-| Chauffeur | 50 € par jour |
+| GPS | 20 000 Ar par jour |
+| Conducteur supplémentaire | 40 000 Ar (forfait) |
+| Chauffeur | 100 000 Ar par jour |
 
 Les gestionnaires peuvent confirmer ou refuser une réservation. Les actions possibles dépendent du rôle. On peut libérer chaque voiture quand la réservation se termine.
 
@@ -83,8 +83,9 @@ Les comptes de démonstration sont :
 | `admin@example.test` | administrateur |
 | `manager@example.test` | gestionnaire |
 | `visitor@example.test` | visiteur |
+| `client@example.test` | utilisateur (e-mail vérifié, 2 réservations) |
 
-Ils ont tous le mot de passe écrit dans `VROUM_SEED_PASSWORD` au moment de leur création. Le seed ajoute 6 catégories, 12 véhicules, 5 clients et 8 réservations (passées, en cours et à venir). Il lit `database/seed.sql`. Si les données de démonstration existent déjà, elles sont mises à jour, mais les comptes déjà créés ne sont pas remplacés.
+Ils ont tous le mot de passe écrit dans `VROUM_SEED_PASSWORD` au moment de leur création. Le seed ajoute 6 catégories, 12 véhicules, 6 clients et 10 réservations (passées, en cours et à venir). Il lit `database/seed.sql`. Si les données de démonstration existent déjà, elles sont mises à jour, mais les comptes déjà créés ne sont pas remplacés.
 
 ## Lancer sans PowerShell
 
@@ -99,7 +100,15 @@ php -S 127.0.0.1:8000 -t public public/index.php
 
 ## Les images des voitures
 
-Les images vont dans `public/images/cars/` et s'appellent `{id}.png`. Si l'image d'une voiture manque, le site affiche `placeholder.png`.
+Les 12 photos de démonstration sont dans `public/images/cars/`.
+
+Pour ajouter une photo :
+
+1. Repérer le numéro du véhicule (par exemple `13` pour `/voitures/13`).
+2. Copier l'image au format PNG sous le nom `public/images/cars/13.png`.
+3. Recharger la page. Le champ « Chemin de l'image » peut rester vide.
+
+Si le fichier manque, le site affiche `placeholder.png`.
 
 ## Envoi des e-mails
 
@@ -122,6 +131,7 @@ Règles de sécurité du lien de nouveau mot de passe :
 
 ```powershell
 composer db:migrate
+composer test:ariary
 composer test:auth
 composer test:authorization
 composer test:profile
@@ -145,7 +155,7 @@ La base est créée dans `database/vroum.sqlite` avec `database/schema.sql`. Les
 
 ## Le modèle de données
 
-Dans la table `product`, chaque ligne est un véhicule. Les montants `price_per_day`, `deposit_amount` et `unit_price_cents` sont en centimes. `unit_price_cents` est le prix par jour copié au moment de la réservation. Les options sont reliées aux lignes de réservation par une relation plusieurs-à-plusieurs. Le total se recalcule avec la durée et le mode de facturation des options.
+Dans la table `product`, chaque ligne est un véhicule. Les montants `price_per_day`, `deposit_amount` et `unit_price_ariary` sont des nombres entiers en Ariary. `unit_price_ariary` est le prix par jour copié au moment de la réservation. Les options sont reliées aux lignes de réservation par une relation plusieurs-à-plusieurs. Le total se recalcule avec la durée et le mode de facturation des options.
 
 ```mermaid
 erDiagram
@@ -204,7 +214,7 @@ erDiagram
         string pickup_location
         string return_location
         string status
-        int total_cents
+        int total_ariary
         string supprime_le
     }
     ORDER_LINE {
@@ -212,13 +222,13 @@ erDiagram
         int order_id FK
         int product_id FK
         int quantity
-        int unit_price_cents
+        int unit_price_ariary
         string released_at
     }
     RENTAL_OPTION {
         int id PK
         string name UK
-        int price_cents
+        int price_ariary
         string billing_mode
     }
     ORDER_LINE_RENTAL_OPTION {

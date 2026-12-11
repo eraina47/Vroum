@@ -56,7 +56,7 @@ $order->execute([
     ':return_date' => $today->modify('+3 days')->format('Y-m-d'),
 ]);
 $pdo->prepare(
-    'INSERT INTO order_line (order_id, product_id, product_name_snapshot, quantity, unit_price_cents)
+    'INSERT INTO order_line (order_id, product_id, product_name_snapshot, quantity, unit_price_ariary)
      VALUES (:order_id, :product_id, \'Renault Clio\', 1, 7500)'
 )->execute([
     ':order_id' => (int) $pdo->lastInsertId(),
@@ -191,7 +191,7 @@ $_GET = [
     'transmission' => 'automatique',
     'fuel' => 'hybride',
     'seats' => '4',
-    'max_budget' => '100',
+    'max_budget' => '10000',
     'sort' => 'price_asc',
 ];
 $_SESSION = [
@@ -207,7 +207,7 @@ $firstSearchPage = (string) ob_get_clean();
 if (
     substr_count($firstSearchPage, '<article class="card') !== 12
     || !str_contains($firstSearchPage, '13 voitures trouvées')
-    || !str_contains($firstSearchPage, '100,00 €')
+    || !str_contains($firstSearchPage, '10 000 Ar')
     || !str_contains($firstSearchPage, 'pickup_location=Paris')
     || !str_contains($firstSearchPage, 'page=2')
 ) {

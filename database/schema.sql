@@ -113,8 +113,8 @@ CREATE TABLE IF NOT EXISTS "order" (
     pickup_location TEXT NOT NULL,
     return_location TEXT NOT NULL,
     ordered_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    total_cents INTEGER NOT NULL DEFAULT 0
-        CHECK (typeof(total_cents) = 'integer' AND total_cents >= 0),
+    total_ariary INTEGER NOT NULL DEFAULT 0
+        CHECK (typeof(total_ariary) = 'integer' AND total_ariary >= 0),
     supprime_le TEXT,
     customer_hidden_at TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -136,8 +136,8 @@ CREATE TABLE IF NOT EXISTS order_line (
     product_name_snapshot TEXT NOT NULL,
     quantity INTEGER NOT NULL
         CHECK (typeof(quantity) = 'integer' AND quantity > 0),
-    unit_price_cents INTEGER NOT NULL
-        CHECK (typeof(unit_price_cents) = 'integer' AND unit_price_cents >= 0),
+    unit_price_ariary INTEGER NOT NULL
+        CHECK (typeof(unit_price_ariary) = 'integer' AND unit_price_ariary >= 0),
     released_at TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (order_id, product_id),
@@ -149,16 +149,16 @@ CREATE TABLE IF NOT EXISTS rental_option (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE
         CHECK (name IN ('GPS', 'Conducteur supplémentaire', 'Chauffeur')),
-    price_cents INTEGER NOT NULL
-        CHECK (typeof(price_cents) = 'integer' AND price_cents >= 0),
+    price_ariary INTEGER NOT NULL
+        CHECK (typeof(price_ariary) = 'integer' AND price_ariary >= 0),
     billing_mode TEXT NOT NULL
         CHECK (billing_mode IN ('per_day', 'fixed'))
 );
 
-INSERT OR IGNORE INTO rental_option (name, price_cents, billing_mode) VALUES
-    ('GPS', 500, 'per_day'),
-    ('Conducteur supplémentaire', 1000, 'fixed'),
-    ('Chauffeur', 5000, 'per_day');
+INSERT OR IGNORE INTO rental_option (name, price_ariary, billing_mode) VALUES
+    ('GPS', 20000, 'per_day'),
+    ('Conducteur supplémentaire', 40000, 'fixed'),
+    ('Chauffeur', 100000, 'per_day');
 
 CREATE TABLE IF NOT EXISTS order_line_rental_option (
     order_line_id INTEGER NOT NULL REFERENCES order_line (id) ON DELETE CASCADE,
@@ -217,7 +217,7 @@ CREATE TRIGGER IF NOT EXISTS order_line_total_insert
 AFTER INSERT ON order_line
 BEGIN
     UPDATE "order"
-    SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = NEW.order_id)
+    SET total_ariary = (SELECT total_ariary FROM order_totals WHERE order_id = NEW.order_id)
     WHERE id = NEW.order_id;
 END;
 
@@ -225,10 +225,10 @@ CREATE TRIGGER IF NOT EXISTS order_line_total_update
 AFTER UPDATE ON order_line
 BEGIN
     UPDATE "order"
-    SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = NEW.order_id)
+    SET total_ariary = (SELECT total_ariary FROM order_totals WHERE order_id = NEW.order_id)
     WHERE id = NEW.order_id;
     UPDATE "order"
-    SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = OLD.order_id)
+    SET total_ariary = (SELECT total_ariary FROM order_totals WHERE order_id = OLD.order_id)
     WHERE id = OLD.order_id AND OLD.order_id <> NEW.order_id;
 END;
 
@@ -236,7 +236,7 @@ CREATE TRIGGER IF NOT EXISTS order_line_total_delete
 AFTER DELETE ON order_line
 BEGIN
     UPDATE "order"
-    SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = OLD.order_id)
+    SET total_ariary = (SELECT total_ariary FROM order_totals WHERE order_id = OLD.order_id)
     WHERE id = OLD.order_id;
 END;
 
@@ -244,8 +244,8 @@ CREATE TRIGGER IF NOT EXISTS order_line_option_total_insert
 AFTER INSERT ON order_line_rental_option
 BEGIN
     UPDATE "order"
-    SET total_cents = (
-        SELECT totals.total_cents
+    SET total_ariary = (
+        SELECT totals.total_ariary
         FROM order_totals AS totals
         JOIN order_line AS line ON line.order_id = totals.order_id
         WHERE line.id = NEW.order_line_id
@@ -259,8 +259,8 @@ CREATE TRIGGER IF NOT EXISTS order_line_option_total_update
 AFTER UPDATE ON order_line_rental_option
 BEGIN
     UPDATE "order"
-    SET total_cents = (
-        SELECT total_cents
+    SET total_ariary = (
+        SELECT total_ariary
         FROM order_totals
         WHERE order_id = (
             SELECT order_id FROM order_line WHERE id = OLD.order_line_id
@@ -270,8 +270,8 @@ BEGIN
         SELECT order_id FROM order_line WHERE id = OLD.order_line_id
     );
     UPDATE "order"
-    SET total_cents = (
-        SELECT totals.total_cents
+    SET total_ariary = (
+        SELECT totals.total_ariary
         FROM order_totals AS totals
         JOIN order_line AS line ON line.order_id = totals.order_id
         WHERE line.id = NEW.order_line_id
@@ -285,8 +285,8 @@ CREATE TRIGGER IF NOT EXISTS order_line_option_total_delete
 AFTER DELETE ON order_line_rental_option
 BEGIN
     UPDATE "order"
-    SET total_cents = (
-        SELECT totals.total_cents
+    SET total_ariary = (
+        SELECT totals.total_ariary
         FROM order_totals AS totals
         JOIN order_line AS line ON line.order_id = totals.order_id
         WHERE line.id = OLD.order_line_id
@@ -300,18 +300,18 @@ CREATE TRIGGER IF NOT EXISTS order_dates_total_update
 AFTER UPDATE OF pickup_date, return_date ON "order"
 BEGIN
     UPDATE "order"
-    SET total_cents = (
-        SELECT total_cents FROM order_totals WHERE order_id = NEW.id
+    SET total_ariary = (
+        SELECT total_ariary FROM order_totals WHERE order_id = NEW.id
     )
     WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS rental_option_total_update
-AFTER UPDATE OF price_cents, billing_mode ON rental_option
+AFTER UPDATE OF price_ariary, billing_mode ON rental_option
 BEGIN
     UPDATE "order"
-    SET total_cents = (
-        SELECT totals.total_cents FROM order_totals AS totals WHERE totals.order_id = "order".id
+    SET total_ariary = (
+        SELECT totals.total_ariary FROM order_totals AS totals WHERE totals.order_id = "order".id
     )
     WHERE id IN (
         SELECT line.order_id
@@ -326,7 +326,7 @@ SELECT
     o.id AS order_id,
     COALESCE(SUM(
         COALESCE(
-            ol.quantity * ol.unit_price_cents
+            ol.quantity * ol.unit_price_ariary
                 * CAST(julianday(o.return_date) - julianday(o.pickup_date) AS INTEGER),
             0
         )
@@ -334,9 +334,9 @@ SELECT
             ol.quantity * (
                 SELECT COALESCE(SUM(
                     CASE rental.billing_mode
-                        WHEN 'per_day' THEN rental.price_cents
+                        WHEN 'per_day' THEN rental.price_ariary
                             * CAST(julianday(o.return_date) - julianday(o.pickup_date) AS INTEGER)
-                        ELSE rental.price_cents
+                        ELSE rental.price_ariary
                     END
                 ), 0)
                 FROM order_line_rental_option AS selected
@@ -345,7 +345,7 @@ SELECT
             ),
             0
         )
-    ), 0) AS total_cents
+    ), 0) AS total_ariary
 FROM "order" AS o
 LEFT JOIN order_line AS ol ON ol.order_id = o.id
 GROUP BY o.id;

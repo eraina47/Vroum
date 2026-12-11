@@ -57,7 +57,7 @@ function migrate_database(PDO $pdo): void
         $quotedTable = '"' . str_replace('"', '""', $tableName) . '"';
         $columns = $pdo->query('PRAGMA table_info(' . $quotedTable . ')')->fetchAll();
         foreach ($columns as $existing) {
-            if ($existing['name'] === $column) {
+            if ($existing['name'] === $column || $existing['name'] === str_replace('_cents', '_ariary', $column)) {
                 return;
             }
         }
@@ -95,6 +95,9 @@ function migrate_database(PDO $pdo): void
     $vehicleRentalMigration = require __DIR__ . DIRECTORY_SEPARATOR
         . 'migrations' . DIRECTORY_SEPARATOR . '20261208_vehicle_rentals.php';
     $vehicleRentalMigration($pdo);
+    $ariaryMigration = require __DIR__ . DIRECTORY_SEPARATOR
+        . 'migrations' . DIRECTORY_SEPARATOR . '20261210_ariary_columns.php';
+    $ariaryMigration($pdo);
     $pdo->exec($schema);
     if (!$liveDateIndexExists) {
         $pdo->exec('ANALYZE "order"');
@@ -119,7 +122,7 @@ function migrate_database(PDO $pdo): void
     $addColumnIfMissing('customer', 'user_id', 'ALTER TABLE customer ADD COLUMN user_id INTEGER REFERENCES "user"(id) ON DELETE SET NULL');
     $addColumnIfMissing('customer', 'supprime_le', 'ALTER TABLE customer ADD COLUMN supprime_le TEXT');
     $addColumnIfMissing('product', 'supprime_le', 'ALTER TABLE product ADD COLUMN supprime_le TEXT');
-    $addColumnIfMissing('"order"', 'total_cents', 'ALTER TABLE "order" ADD COLUMN total_cents INTEGER NOT NULL DEFAULT 0');
+    $addColumnIfMissing('"order"', 'total_ariary', 'ALTER TABLE "order" ADD COLUMN total_ariary INTEGER NOT NULL DEFAULT 0');
     $addColumnIfMissing('"order"', 'supprime_le', 'ALTER TABLE "order" ADD COLUMN supprime_le TEXT');
     $pdo->exec('CREATE TABLE IF NOT EXISTS audit_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,14 +142,14 @@ function migrate_database(PDO $pdo): void
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_order_live_date_id ON "order"(ordered_at DESC,id DESC) WHERE supprime_le IS NULL');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at DESC)');
     $pdo->exec('CREATE TRIGGER IF NOT EXISTS order_line_total_insert AFTER INSERT ON order_line BEGIN
-        UPDATE "order" SET total_cents=(SELECT COALESCE(SUM(quantity*unit_price_cents),0) FROM order_line WHERE order_id=NEW.order_id) WHERE id=NEW.order_id;
+        UPDATE "order" SET total_ariary=(SELECT COALESCE(SUM(quantity*unit_price_ariary),0) FROM order_line WHERE order_id=NEW.order_id) WHERE id=NEW.order_id;
     END');
     $pdo->exec('CREATE TRIGGER IF NOT EXISTS order_line_total_update AFTER UPDATE ON order_line BEGIN
-        UPDATE "order" SET total_cents=(SELECT COALESCE(SUM(quantity*unit_price_cents),0) FROM order_line WHERE order_id=NEW.order_id) WHERE id=NEW.order_id;
-        UPDATE "order" SET total_cents=(SELECT COALESCE(SUM(quantity*unit_price_cents),0) FROM order_line WHERE order_id=OLD.order_id) WHERE id=OLD.order_id AND OLD.order_id<>NEW.order_id;
+        UPDATE "order" SET total_ariary=(SELECT COALESCE(SUM(quantity*unit_price_ariary),0) FROM order_line WHERE order_id=NEW.order_id) WHERE id=NEW.order_id;
+        UPDATE "order" SET total_ariary=(SELECT COALESCE(SUM(quantity*unit_price_ariary),0) FROM order_line WHERE order_id=OLD.order_id) WHERE id=OLD.order_id AND OLD.order_id<>NEW.order_id;
     END');
     $pdo->exec('CREATE TRIGGER IF NOT EXISTS order_line_total_delete AFTER DELETE ON order_line BEGIN
-        UPDATE "order" SET total_cents=(SELECT COALESCE(SUM(quantity*unit_price_cents),0) FROM order_line WHERE order_id=OLD.order_id) WHERE id=OLD.order_id;
+        UPDATE "order" SET total_ariary=(SELECT COALESCE(SUM(quantity*unit_price_ariary),0) FROM order_line WHERE order_id=OLD.order_id) WHERE id=OLD.order_id;
     END');
 
     $userSchemaQuery = $pdo->prepare(

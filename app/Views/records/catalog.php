@@ -83,10 +83,10 @@ $paginationUrl = static function (int $targetPage) use ($catalogPath, $queryPara
                         <?php endif; ?>
                         <p class="fs-5 fw-semibold mt-2 mb-0">
                             <?php if ($pickupDateSelected): ?>
-                                <?= number_format((int) $product['estimated_total_cents'] / 100, 2, ',', ' ') ?> €
+                                <?= \Vroum\Support\Money::format((int) $product['estimated_total_ariary']) ?>
                                 <span class="fs-6 fw-normal">total estimé</span>
                             <?php else: ?>
-                                <?= number_format((int) $product['price_per_day'] / 100, 2, ',', ' ') ?> € / jour
+                                <?= \Vroum\Support\Money::format((int) $product['price_per_day']) ?> / jour
                             <?php endif; ?>
                         </p>
                     </div>

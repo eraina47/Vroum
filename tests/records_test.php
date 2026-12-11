@@ -54,8 +54,8 @@ $vehicle = [
     'doors' => '5',
     'luggage' => '2',
     'air_conditioning' => '1',
-    'price_per_day' => '89.99',
-    'deposit_amount' => '300.00',
+    'price_per_day' => '8999',
+    'deposit_amount' => '30000',
     'status' => 'disponible',
     'plate_number' => 'AB-123-CD',
     'description' => '',
@@ -96,12 +96,12 @@ $savedCustomerId = (int) $pdo->query(
 )->fetchColumn();
 if (
     $order === null
-    || (int) $order['total_cents'] !== 29497
+    || (int) $order['total_ariary'] !== 126997
     || $savedCustomerId !== (int) $customerA['id']
     || count($order['lines']) !== 1
     || (int) $order['lines'][0]['quantity'] !== 1
-    || (int) $order['lines'][0]['unit_price_cents'] !== 8999
-    || (int) $order['lines'][0]['options_total_cents'] !== 2500
+    || (int) $order['lines'][0]['unit_price_ariary'] !== 8999
+    || (int) $order['lines'][0]['options_total_ariary'] !== 100000
 ) {
     throw new RuntimeException('Le total de trois jours, les options ou le client de réservation sont incorrects.');
 }
@@ -173,7 +173,7 @@ $pdo->prepare('UPDATE "order" SET return_date = :return_date WHERE id = :id')->e
     ':return_date' => (new DateTimeImmutable($returnDate))->modify('+1 day')->format('Y-m-d'),
     ':id' => $orderId,
 ]);
-if ((int) $pdo->query('SELECT total_cents FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 38996) {
+if ((int) $pdo->query('SELECT total_ariary FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 155996) {
     throw new RuntimeException('Le total n’a pas été recalculé après une modification de durée.');
 }
 $pdo->prepare('UPDATE "order" SET return_date = :return_date WHERE id = :id')->execute([
@@ -184,14 +184,14 @@ $pdo->prepare(
     'DELETE FROM order_line_rental_option
      WHERE order_line_id = :line_id AND rental_option_id = :option_id'
 )->execute([':line_id' => $orderLineId, ':option_id' => $rentalOptions['GPS']]);
-if ((int) $pdo->query('SELECT total_cents FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 27997) {
+if ((int) $pdo->query('SELECT total_ariary FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 66997) {
     throw new RuntimeException('Le total n’a pas été recalculé après le retrait d’une option.');
 }
 $pdo->prepare(
     'INSERT INTO order_line_rental_option (order_line_id, rental_option_id)
      VALUES (:line_id, :option_id)'
 )->execute([':line_id' => $orderLineId, ':option_id' => $rentalOptions['GPS']]);
-if ((int) $pdo->query('SELECT total_cents FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 29497) {
+if ((int) $pdo->query('SELECT total_ariary FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 126997) {
     throw new RuntimeException('Le total n’a pas été recalculé après l’ajout d’une option.');
 }
 
@@ -245,7 +245,7 @@ if (!$service->restore('customers', (int) $customerA['id'], $userA)) {
 try {
     $invalidVehicle = $vehicle;
     $invalidVehicle['plate_number'] = 'AB-124-CD';
-    $invalidVehicle['price_per_day'] = '-1.00';
+    $invalidVehicle['price_per_day'] = '-1';
     $service->create('products', $invalidVehicle, $userA);
     throw new RuntimeException('Un prix négatif a été accepté.');
 } catch (InvalidArgumentException) {

@@ -52,14 +52,14 @@ final class RecordRepository
             $where[] = 'p.seats >= :seats';
             $parameters[':seats'] = (int) $filters['seats'];
         }
-        if (($filters['max_budget_cents'] ?? '') !== '') {
+        if (($filters['max_budget_ariary'] ?? '') !== '') {
             if (($filters['rental_days'] ?? 0) > 0) {
-                $where[] = 'p.price_per_day * :budget_days <= :max_budget_cents';
+                $where[] = 'p.price_per_day * :budget_days <= :max_budget_ariary';
                 $parameters[':budget_days'] = (int) $filters['rental_days'];
             } else {
-                $where[] = 'p.price_per_day <= :max_budget_cents';
+                $where[] = 'p.price_per_day <= :max_budget_ariary';
             }
-            $parameters[':max_budget_cents'] = (int) $filters['max_budget_cents'];
+            $parameters[':max_budget_ariary'] = (int) $filters['max_budget_ariary'];
         }
 
         $today = new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
@@ -275,15 +275,15 @@ final class RecordRepository
             'seats' => ['column' => 'p.seats', 'parameter' => ':seats'],
             'transmission' => ['column' => 'p.transmission', 'parameter' => ':transmission'],
             'fuel' => ['column' => 'p.fuel', 'parameter' => ':fuel'],
-            'budget_cents' => ['column' => 'p.price_per_day * :budget_days', 'parameter' => ':budget_cents'],
+            'budget_ariary' => ['column' => 'p.price_per_day * :budget_days', 'parameter' => ':budget_ariary'],
         ] as $key => $filter) {
             if (!array_key_exists($key, $filters)) {
                 continue;
             }
-            $operator = $key === 'budget_cents' ? '<=' : '=';
+            $operator = $key === 'budget_ariary' ? '<=' : '=';
             $where[] = $filter['column'] . ' ' . $operator . ' ' . $filter['parameter'];
             $parameters[$filter['parameter']] = $filters[$key];
-            if ($key === 'budget_cents') {
+            if ($key === 'budget_ariary') {
                 $parameters[':budget_days'] = (int) ($filters['budget_days'] ?? 1);
             }
         }
@@ -453,7 +453,7 @@ final class RecordRepository
     public function rentalOptions(): array
     {
         return $this->pdo->query(
-            'SELECT id, name, price_cents, billing_mode
+            'SELECT id, name, price_ariary, billing_mode
              FROM rental_option
              WHERE name <> \'Siège bébé\'
              ORDER BY name'
@@ -879,8 +879,8 @@ final class RecordRepository
             );
             $insertLine = $this->pdo->prepare(
                 'INSERT INTO order_line
-                    (order_id, product_id, product_name_snapshot, quantity, unit_price_cents)
-                 VALUES (:order_id, :product_id, :name, :quantity, :price_cents)'
+                    (order_id, product_id, product_name_snapshot, quantity, unit_price_ariary)
+                 VALUES (:order_id, :product_id, :name, :quantity, :price_ariary)'
             );
             $insertOption = $this->pdo->prepare(
                 'INSERT INTO order_line_rental_option (order_line_id, rental_option_id)
@@ -897,7 +897,7 @@ final class RecordRepository
                     ':product_id' => $product['id'],
                     ':name' => $product['brand'] . ' ' . $product['model'],
                     ':quantity' => $line['quantity'],
-                    ':price_cents' => $product['price_per_day'],
+                    ':price_ariary' => $product['price_per_day'],
                 ]);
                 $lineId = (int) $this->pdo->lastInsertId();
                 foreach ($line['rental_option_ids'] as $optionId) {
@@ -1038,7 +1038,7 @@ final class RecordRepository
             // explicitement pour ne pas dépendre de la présence du trigger en base.
             $this->pdo->prepare(
                 'UPDATE "order"
-                 SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = :order_id)
+                 SET total_ariary = (SELECT total_ariary FROM order_totals WHERE order_id = :order_id)
                  WHERE id = :id'
             )->execute([':order_id' => $id, ':id' => $id]);
 
@@ -1246,7 +1246,7 @@ final class RecordRepository
             $parameters = [];
             $this->applyOrderFilters($where, $parameters, $filters, $ownerId, false);
             $statement = $this->pdo->prepare(
-                'SELECT COUNT(*) AS order_count, COALESCE(SUM(o.total_cents), 0) AS total_cents
+                'SELECT COUNT(*) AS order_count, COALESCE(SUM(o.total_ariary), 0) AS total_ariary
                  FROM "order" o JOIN customer c ON c.id = o.customer_id
                  WHERE ' . implode(' AND ', $where)
             );
@@ -1266,7 +1266,7 @@ final class RecordRepository
             'exclure_annulees' => '1',
         ], $ownerId, false);
         $daily = $this->pdo->prepare(
-            'SELECT date(o.ordered_at) AS day, COALESCE(SUM(o.total_cents), 0) AS revenue_cents
+            'SELECT date(o.ordered_at) AS day, COALESCE(SUM(o.total_ariary), 0) AS revenue_ariary
              FROM "order" o JOIN customer c ON c.id = o.customer_id
              WHERE ' . implode(' AND ', $where) . '
              GROUP BY date(o.ordered_at)'
@@ -1274,17 +1274,17 @@ final class RecordRepository
         $daily->execute($parameters);
         $byDay = [];
         foreach ($daily->fetchAll() as $row) {
-            $byDay[(string) $row['day']] = (int) $row['revenue_cents'];
+            $byDay[(string) $row['day']] = (int) $row['revenue_ariary'];
         }
         $series = [];
         foreach ($period->days() as $day) {
-            $series[] = ['day' => $day, 'revenue_cents' => $byDay[$day] ?? 0];
+            $series[] = ['day' => $day, 'revenue_ariary' => $byDay[$day] ?? 0];
         }
 
         return [
             'summary' => [
                 'today_count' => (int) $today['order_count'],
-                'revenue_cents' => (int) $revenue['total_cents'],
+                'revenue_ariary' => (int) $revenue['total_ariary'],
                 'pending_count' => (int) $pending['order_count'],
                 'order_count' => (int) $all['order_count'],
             ],
@@ -1365,7 +1365,7 @@ final class RecordRepository
     {
         $statement = $this->pdo->prepare(
             'SELECT line.product_id, line.product_name_snapshot AS name,
-                    line.quantity, line.unit_price_cents, line.released_at,
+                    line.quantity, line.unit_price_ariary, line.released_at,
                     COALESCE((
                         SELECT GROUP_CONCAT(rental.name, \', \')
                         FROM order_line_rental_option AS selected
@@ -1375,16 +1375,16 @@ final class RecordRepository
                     COALESCE((
                         SELECT SUM(
                             CASE rental.billing_mode
-                                WHEN \'per_day\' THEN rental.price_cents
+                                WHEN \'per_day\' THEN rental.price_ariary
                                     * CAST(julianday(reservation.return_date)
                                         - julianday(reservation.pickup_date) AS INTEGER)
-                                ELSE rental.price_cents
+                                ELSE rental.price_ariary
                             END
                         )
                         FROM order_line_rental_option AS selected
                         JOIN rental_option AS rental ON rental.id = selected.rental_option_id
                         WHERE selected.order_line_id = line.id
-                    ), 0) AS options_total_cents
+                    ), 0) AS options_total_ariary
              FROM order_line AS line
              JOIN "order" AS reservation ON reservation.id = line.order_id
              WHERE line.order_id = :order_id
@@ -1443,7 +1443,7 @@ final class RecordRepository
                 'from' => '"order" o JOIN customer c ON c.id = o.customer_id',
                 'select' => 'o.id, o.reference, o.customer_id, c.name AS customer_name,
                     o.status, o.pickup_date, o.return_date, o.pickup_location, o.return_location,
-                    o.ordered_at, o.total_cents, o.created_at, o.supprime_le',
+                    o.ordered_at, o.total_ariary, o.created_at, o.supprime_le',
                 'search' => ['o.reference', 'c.name'],
                 'sort' => [
                     'id' => 'o.id',
@@ -1451,7 +1451,7 @@ final class RecordRepository
                     'customer_name' => 'c.name COLLATE NOCASE',
                     'status' => 'o.status',
                     'ordered_at' => 'o.ordered_at',
-                    'total_cents' => 'o.total_cents',
+                    'total_ariary' => 'o.total_ariary',
                     'created_at' => 'o.ordered_at',
                 ],
             ],

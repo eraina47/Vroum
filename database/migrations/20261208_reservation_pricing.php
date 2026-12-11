@@ -11,11 +11,11 @@ return static function (PDO $pdo): void {
         throw new RuntimeException('La table rental_option doit exister avant sa migration.');
     }
 
-    if (!in_array('price_cents', $columns, true)) {
+    if (!in_array('price_ariary', $columns, true)) {
         $pdo->exec(
             'ALTER TABLE rental_option
-             ADD COLUMN price_cents INTEGER NOT NULL DEFAULT 0
-                 CHECK (typeof(price_cents) = \'integer\' AND price_cents >= 0)'
+             ADD COLUMN price_ariary INTEGER NOT NULL DEFAULT 0
+                 CHECK (typeof(price_ariary) = \'integer\' AND price_ariary >= 0)'
         );
     }
     if (!in_array('billing_mode', $columns, true)) {
@@ -27,17 +27,17 @@ return static function (PDO $pdo): void {
     }
 
     $pdo->exec(
-        'INSERT OR IGNORE INTO rental_option (name, price_cents, billing_mode) VALUES
-            (\'GPS\', 500, \'per_day\'),
-            (\'Conducteur supplémentaire\', 1000, \'fixed\'),
-            (\'Chauffeur\', 5000, \'per_day\')'
+        'INSERT OR IGNORE INTO rental_option (name, price_ariary, billing_mode) VALUES
+            (\'GPS\', 20000, \'per_day\'),
+            (\'Conducteur supplémentaire\', 40000, \'fixed\'),
+            (\'Chauffeur\', 100000, \'per_day\')'
     );
     $pdo->exec(
         'UPDATE rental_option
-         SET price_cents = CASE name
-                 WHEN \'GPS\' THEN 500
-                 WHEN \'Conducteur supplémentaire\' THEN 1000
-                 WHEN \'Chauffeur\' THEN 5000
+         SET price_ariary = CASE name
+                 WHEN \'GPS\' THEN 20000
+                 WHEN \'Conducteur supplémentaire\' THEN 40000
+                 WHEN \'Chauffeur\' THEN 100000
                  ELSE 0
              END,
              billing_mode = CASE name
@@ -61,7 +61,7 @@ return static function (PDO $pdo): void {
          SELECT o.id AS order_id,
                 COALESCE(SUM(
                     COALESCE(
-                        ol.quantity * ol.unit_price_cents
+                        ol.quantity * ol.unit_price_ariary
                             * CAST(julianday(o.return_date) - julianday(o.pickup_date) AS INTEGER),
                         0
                     )
@@ -69,9 +69,9 @@ return static function (PDO $pdo): void {
                         ol.quantity * (
                             SELECT COALESCE(SUM(
                                 CASE rental.billing_mode
-                                    WHEN \'per_day\' THEN rental.price_cents
+                                    WHEN \'per_day\' THEN rental.price_ariary
                                         * CAST(julianday(o.return_date) - julianday(o.pickup_date) AS INTEGER)
-                                    ELSE rental.price_cents
+                                    ELSE rental.price_ariary
                                 END
                             ), 0)
                             FROM order_line_rental_option AS selected
@@ -80,7 +80,7 @@ return static function (PDO $pdo): void {
                         ),
                         0
                     )
-                ), 0) AS total_cents
+                ), 0) AS total_ariary
          FROM "order" AS o
          LEFT JOIN order_line AS ol ON ol.order_id = o.id
          GROUP BY o.id'
@@ -104,7 +104,7 @@ return static function (PDO $pdo): void {
          AFTER INSERT ON order_line
          BEGIN
              UPDATE "order"
-             SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = NEW.order_id)
+             SET total_ariary = (SELECT total_ariary FROM order_totals WHERE order_id = NEW.order_id)
              WHERE id = NEW.order_id;
          END'
     );
@@ -113,10 +113,10 @@ return static function (PDO $pdo): void {
          AFTER UPDATE ON order_line
          BEGIN
              UPDATE "order"
-             SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = NEW.order_id)
+             SET total_ariary = (SELECT total_ariary FROM order_totals WHERE order_id = NEW.order_id)
              WHERE id = NEW.order_id;
              UPDATE "order"
-             SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = OLD.order_id)
+             SET total_ariary = (SELECT total_ariary FROM order_totals WHERE order_id = OLD.order_id)
              WHERE id = OLD.order_id AND OLD.order_id <> NEW.order_id;
          END'
     );
@@ -125,7 +125,7 @@ return static function (PDO $pdo): void {
          AFTER DELETE ON order_line
          BEGIN
              UPDATE "order"
-             SET total_cents = (SELECT total_cents FROM order_totals WHERE order_id = OLD.order_id)
+             SET total_ariary = (SELECT total_ariary FROM order_totals WHERE order_id = OLD.order_id)
              WHERE id = OLD.order_id;
          END'
     );
@@ -134,8 +134,8 @@ return static function (PDO $pdo): void {
          AFTER INSERT ON order_line_rental_option
          BEGIN
              UPDATE "order"
-             SET total_cents = (
-                 SELECT total_cents
+             SET total_ariary = (
+                 SELECT total_ariary
                  FROM order_totals
                  WHERE order_id = (
                      SELECT order_id FROM order_line WHERE id = NEW.order_line_id
@@ -151,8 +151,8 @@ return static function (PDO $pdo): void {
          AFTER UPDATE ON order_line_rental_option
          BEGIN
              UPDATE "order"
-             SET total_cents = (
-                 SELECT total_cents
+             SET total_ariary = (
+                 SELECT total_ariary
                  FROM order_totals
                  WHERE order_id = (
                      SELECT order_id FROM order_line WHERE id = OLD.order_line_id
@@ -162,8 +162,8 @@ return static function (PDO $pdo): void {
                  SELECT order_id FROM order_line WHERE id = OLD.order_line_id
              );
              UPDATE "order"
-             SET total_cents = (
-                 SELECT total_cents
+             SET total_ariary = (
+                 SELECT total_ariary
                  FROM order_totals
                  WHERE order_id = (
                      SELECT order_id FROM order_line WHERE id = NEW.order_line_id
@@ -179,8 +179,8 @@ return static function (PDO $pdo): void {
          AFTER DELETE ON order_line_rental_option
          BEGIN
              UPDATE "order"
-             SET total_cents = (
-                 SELECT total_cents
+             SET total_ariary = (
+                 SELECT total_ariary
                  FROM order_totals
                  WHERE order_id = (
                      SELECT order_id FROM order_line WHERE id = OLD.order_line_id
@@ -196,19 +196,19 @@ return static function (PDO $pdo): void {
          AFTER UPDATE OF pickup_date, return_date ON "order"
          BEGIN
              UPDATE "order"
-             SET total_cents = (
-                 SELECT total_cents FROM order_totals WHERE order_id = NEW.id
+             SET total_ariary = (
+                 SELECT total_ariary FROM order_totals WHERE order_id = NEW.id
              )
              WHERE id = NEW.id;
          END'
     );
     $pdo->exec(
         'CREATE TRIGGER rental_option_total_update
-         AFTER UPDATE OF price_cents, billing_mode ON rental_option
+         AFTER UPDATE OF price_ariary, billing_mode ON rental_option
          BEGIN
              UPDATE "order"
-             SET total_cents = (
-                 SELECT total_cents FROM order_totals WHERE order_id = "order".id
+             SET total_ariary = (
+                 SELECT total_ariary FROM order_totals WHERE order_id = "order".id
              )
              WHERE id IN (
                  SELECT line.order_id
@@ -220,8 +220,8 @@ return static function (PDO $pdo): void {
     );
     $pdo->exec(
         'UPDATE "order"
-         SET total_cents = (
-             SELECT total_cents FROM order_totals WHERE order_id = "order".id
+         SET total_ariary = (
+             SELECT total_ariary FROM order_totals WHERE order_id = "order".id
          )'
     );
 };

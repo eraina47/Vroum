@@ -43,7 +43,7 @@ $insertOrder = $pdo->prepare(
      VALUES (:reference, :customer_id, :status, :pickup_date, :return_date, \'Agence\', \'Agence\')'
 );
 $insertOrderLine = $pdo->prepare(
-    'INSERT INTO order_line (order_id, product_id, product_name_snapshot, quantity, unit_price_cents)
+    'INSERT INTO order_line (order_id, product_id, product_name_snapshot, quantity, unit_price_ariary)
      VALUES (:order_id, :product_id, \'Marque Modèle\', 1, 5000)'
 );
 $createReservation = static function (

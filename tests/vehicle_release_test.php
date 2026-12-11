@@ -47,7 +47,7 @@ $createOrder = $pdo->prepare(
      VALUES (:reference, :customer_id, :status, \'2032-01-01\', \'2032-01-05\', \'Agence\', \'Agence\')'
 );
 $createLine = $pdo->prepare(
-    'INSERT INTO order_line (order_id, product_id, product_name_snapshot, quantity, unit_price_cents)
+    'INSERT INTO order_line (order_id, product_id, product_name_snapshot, quantity, unit_price_ariary)
      VALUES (:order_id, :product_id, :name, 1, 5000)'
 );
 $createReservation = static function (string $reference, string $status, array $cars) use (
@@ -100,7 +100,7 @@ $filters = [
     'transmission' => '',
     'fuel' => '',
     'seats' => '',
-    'max_budget_cents' => '',
+    'max_budget_ariary' => '',
     'rental_days' => 0,
     'pickup_date' => $periodStart,
     'return_date' => $periodEnd,

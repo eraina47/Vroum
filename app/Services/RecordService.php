@@ -426,8 +426,8 @@ final class RecordService
             'Choisissez une catégorie.',
             'category_id'
         );
-        $pricePerDay = $this->priceCents($input['price_per_day'] ?? null, 'price_per_day');
-        $depositAmount = $this->priceCents($input['deposit_amount'] ?? null, 'deposit_amount');
+        $pricePerDay = $this->amountAriary($input['price_per_day'] ?? null, 'price_per_day');
+        $depositAmount = $this->amountAriary($input['deposit_amount'] ?? null, 'deposit_amount');
         $plateNumber = $this->requiredText(
             $input,
             'plate_number',
@@ -722,19 +722,15 @@ final class RecordService
         return $integer;
     }
 
-    private function priceCents(mixed $value, ?string $field = null): int
+    private function amountAriary(mixed $value, ?string $field = null): int
     {
-        $message = 'Saisissez un montant positif ou nul avec au plus deux décimales.';
-        if (!is_string($value) && !is_int($value) && !is_float($value)) {
+        $message = 'Saisissez un montant en Ariary : nombre entier positif ou nul, sans centimes.';
+        $value = is_string($value) || is_int($value) ? trim((string) $value) : '';
+        if (preg_match('/\A(?:0|[1-9][0-9]{0,8})\z/', $value) !== 1) {
             $this->fail($message, $field);
         }
-        $value = trim((string) $value);
-        if (preg_match('/\A(?:0|[1-9][0-9]{0,7})(?:\.([0-9]{1,2}))?\z/', $value, $matches) !== 1) {
-            $this->fail($message, $field);
-        }
-        [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
 
-        return ((int) $whole * 100) + (int) str_pad($fraction, 2, '0');
+        return (int) $value;
     }
 
     private function enumValue(mixed $value, array $allowed, string $message, ?string $field = null): string

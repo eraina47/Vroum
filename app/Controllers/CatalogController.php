@@ -110,13 +110,12 @@ final class CatalogController
             $filters['sort'] = 'newest';
         }
 
-        $filters['max_budget_cents'] = '';
+        $filters['max_budget_ariary'] = '';
         if ($filters['max_budget'] !== '') {
-            if (preg_match('/\A(?:0|[1-9][0-9]{0,7})(?:\.([0-9]{1,2}))?\z/', $filters['max_budget'], $matches) !== 1) {
-                $errors[] = 'Le budget maximum doit être un montant positif ou nul avec au plus deux décimales.';
+            if (preg_match('/\A(?:0|[1-9][0-9]{0,8})\z/', $filters['max_budget']) !== 1) {
+                $errors[] = 'Le budget maximum doit être un nombre entier d’Ariary, sans centimes.';
             } else {
-                [$euros, $cents] = array_pad(explode('.', $filters['max_budget'], 2), 2, '');
-                $filters['max_budget_cents'] = (int) $euros * 100 + (int) str_pad($cents, 2, '0');
+                $filters['max_budget_ariary'] = (int) $filters['max_budget'];
             }
         }
 
@@ -154,7 +153,7 @@ final class CatalogController
                             $this->availability->getNextAvailableDate((int) $product['id'])
                         )),
             };
-            $product['estimated_total_cents'] = $rentalDays > 0
+            $product['estimated_total_ariary'] = $rentalDays > 0
                 ? (int) $product['price_per_day'] * $rentalDays
                 : null;
         }

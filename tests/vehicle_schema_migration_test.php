@@ -266,7 +266,7 @@ $order->execute([
 ]);
 $orderId = (int) $pdo->lastInsertId();
 $line = $pdo->prepare(
-    'INSERT INTO order_line (order_id, product_id, product_name_snapshot, quantity, unit_price_cents)
+    'INSERT INTO order_line (order_id, product_id, product_name_snapshot, quantity, unit_price_ariary)
      VALUES (:order_id, :product_id, :snapshot, 1, 6500)'
 );
 $line->execute([':order_id' => $orderId, ':product_id' => $vehicleId, ':snapshot' => 'Toyota Yaris']);
@@ -306,7 +306,7 @@ $expectConstraintFailure(
 );
 if (
     (int) $pdo->query('SELECT COUNT(*) FROM order_line_rental_option')->fetchColumn() !== 1
-    || (int) $pdo->query('SELECT total_cents FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 14000
+    || (int) $pdo->query('SELECT total_ariary FROM "order" WHERE id = ' . $orderId)->fetchColumn() !== 53000
     || $pdo->query('PRAGMA foreign_key_check')->fetchAll() !== []
 ) {
     throw new RuntimeException('La liaison des options de location ou les clés étrangères sont incorrectes.');

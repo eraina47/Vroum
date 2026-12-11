@@ -3,10 +3,10 @@
 $summary = $dashboard['summary'];
 $maxRevenue = 0;
 foreach ($dashboard['daily'] as $day) {
-    $maxRevenue = max($maxRevenue, (int) $day['revenue_cents']);
+    $maxRevenue = max($maxRevenue, (int) $day['revenue_ariary']);
 }
 $hasRevenue = $maxRevenue > 0;
-$euros = static fn (int $cents): string => number_format($cents / 100, 2) . ' EUR';
+$ariary = static fn (int $amount): string => \Vroum\Support\Money::format($amount);
 $dateFr = static fn (string $iso): string => (new DateTimeImmutable($iso))->format('d/m/Y');
 $periodRange = $period->from === $period->to
     ? $dateFr($period->from)
@@ -49,7 +49,7 @@ $links = [
            data-metric="revenue">
             <div class="card-body">
                 <p class="text-muted mb-1">Chiffre d’affaires</p>
-                <p class="fs-3 mb-0" data-value="<?= (int) $summary['revenue_cents'] ?>"><?= $euros((int) $summary['revenue_cents']) ?></p>
+                <p class="fs-3 mb-0" data-value="<?= (int) $summary['revenue_ariary'] ?>"><?= $ariary((int) $summary['revenue_ariary']) ?></p>
             </div>
         </a>
     </div>
@@ -70,16 +70,16 @@ $links = [
             <p class="text-muted mb-0">Aucun chiffre d’affaires sur cette période.</p>
         <?php else: ?>
             <?php foreach ($dashboard['daily'] as $day): ?>
-                <?php $width = (int) round((int) $day['revenue_cents'] * 100 / $maxRevenue); ?>
+                <?php $width = (int) round((int) $day['revenue_ariary'] * 100 / $maxRevenue); ?>
                 <div class="d-flex align-items-center gap-3 mb-2 chart-row">
                     <time class="text-nowrap" datetime="<?= \Vroum\Support\View::escape($day['day']) ?>">
                         <?= \Vroum\Support\View::escape($dateFr($day['day'])) ?>
                     </time>
                     <div class="progress flex-grow-1" role="img"
-                         aria-label="Chiffre d’affaires <?= \Vroum\Support\View::escape($euros((int) $day['revenue_cents'])) ?>">
+                         aria-label="Chiffre d’affaires <?= \Vroum\Support\View::escape($ariary((int) $day['revenue_ariary'])) ?>">
                         <div class="progress-bar" style="width: <?= $width ?>%"></div>
                     </div>
-                    <span class="text-nowrap"><?= \Vroum\Support\View::escape($euros((int) $day['revenue_cents'])) ?></span>
+                    <span class="text-nowrap"><?= \Vroum\Support\View::escape($ariary((int) $day['revenue_ariary'])) ?></span>
                 </div>
             <?php endforeach; ?>
         <?php endif; ?>

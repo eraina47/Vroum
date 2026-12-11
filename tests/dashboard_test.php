@@ -53,10 +53,10 @@ $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
 $insertOrder = $pdo->prepare(
     'INSERT INTO "order"
         (reference, customer_id, status, pickup_date, return_date,
-         pickup_location, return_location, ordered_at, total_cents, supprime_le)
+         pickup_location, return_location, ordered_at, total_ariary, supprime_le)
      VALUES
         (:reference, :customer_id, :status, :pickup_date, :return_date,
-         :pickup_location, :return_location, :ordered_at, :total_cents, :supprime_le)'
+         :pickup_location, :return_location, :ordered_at, :total_ariary, :supprime_le)'
 );
 $fixtures = [
     [
@@ -127,7 +127,7 @@ foreach ($fixtures as $fixture) {
         ':pickup_location' => 'Agence A',
         ':return_location' => 'Agence A',
         ':ordered_at' => $date . 'T12:00:00Z',
-        ':total_cents' => $fixture['total'],
+        ':total_ariary' => $fixture['total'],
         ':supprime_le' => $fixture['deleted'],
     ]);
     if ($fixture['delete_customer']) {
@@ -145,10 +145,10 @@ $dateFilters = ['from' => $dashboardPeriod['from'], 'to' => $dashboardPeriod['to
 
 $revenueList = $service->list('orders', $dateFilters + ['exclude_cancelled' => '1'], $userA);
 $listedRevenue = array_sum(array_map(
-    static fn (array $order): int => (int) $order['total_cents'],
+    static fn (array $order): int => (int) $order['total_ariary'],
     $revenueList
 ));
-if ($listedRevenue !== (int) $dashboard['summary']['revenue_cents']) {
+if ($listedRevenue !== (int) $dashboard['summary']['revenue_ariary']) {
     throw new RuntimeException('Le chiffre d’affaires du tableau de bord diffère de la liste filtrée.');
 }
 
@@ -165,7 +165,7 @@ if (count($todayList) !== (int) $dashboard['summary']['today_count']) {
 
 $dashboard30Days = $service->dashboard($userA, '30_days');
 if (
-    (int) $dashboard30Days['summary']['revenue_cents'] !== $listedRevenue + 5000
+    (int) $dashboard30Days['summary']['revenue_ariary'] !== $listedRevenue + 5000
     || count($service->list('orders', [
         'from' => $dashboard30Days['period']['from'],
         'to' => $dashboard30Days['period']['to'],

@@ -133,7 +133,7 @@ $service = new RecordService(new RecordRepository($pdo), new AvailabilityService
 $vehicle = static fn (string $plate, string $model): array => [
     'category_id' => (string) $categoryId, 'brand' => 'Toyota', 'model' => $model, 'year' => '2023',
     'seats' => '5', 'transmission' => 'manuelle', 'fuel' => 'essence', 'doors' => '5', 'luggage' => '2',
-    'air_conditioning' => '1', 'price_per_day' => '50.00', 'deposit_amount' => '300.00',
+    'air_conditioning' => '1', 'price_per_day' => '5000', 'deposit_amount' => '30000',
     'status' => 'disponible', 'plate_number' => $plate, 'description' => '',
 ];
 $car1 = $service->create('products', $vehicle('AA-001-AA', 'Yaris'), $managerUser);
@@ -249,11 +249,11 @@ try {
     $response = $manager->request('GET', '/produits/' . $car1);
     check(str_contains($response['body'], 'href="/produits/' . $car1 . '/edit"'), 'la fiche véhicule montre « Modifier »');
     $response = $manager->request('GET', '/produits/' . $car1 . '/edit');
-    check($response['status'] === 200 && str_contains($response['body'], 'value="Yaris"') && str_contains($response['body'], 'value="50.00"'), 'GET /produits/{id}/edit est prérempli');
+    check($response['status'] === 200 && str_contains($response['body'], 'value="Yaris"') && str_contains($response['body'], 'value="5000"'), 'GET /produits/{id}/edit est prérempli');
     check(str_contains($response['body'], 'action="/produits/' . $car1 . '"'), 'le formulaire poste vers /produits/{id}');
 
     $invalid = ['_csrf' => $token] + $vehicle('AA-002-AA', 'Yaris GR');
-    $invalid['price_per_day'] = 'abc';
+    $invalid['price_per_day'] = '65.50';
     $response = $manager->request('POST', '/produits/' . $car1, $invalid);
     check($response['status'] === 422, 'une modification invalide est refusée (422)');
     check(str_contains($response['body'], 'value="Yaris GR"'), 'la saisie est conservée après l’erreur');
@@ -263,10 +263,10 @@ try {
     check($productRow($car1)['model'] === 'Yaris' && $productRow($car1)['plate_number'] === 'AA-001-AA', 'rien n’a été enregistré après les erreurs');
 
     $valid = ['_csrf' => $token] + $vehicle('AA-001-AA', 'Yaris GR');
-    $valid['price_per_day'] = '65.50';
+    $valid['price_per_day'] = '6550';
     $response = $manager->request('POST', '/produits/' . $car1, $valid);
     check($response['status'] === 303 && $response['location'] === '/produits/' . $car1, 'la modification valide redirige vers la fiche');
-    check($productRow($car1)['model'] === 'Yaris GR' && (int) $productRow($car1)['price_per_day'] === 6550, 'le véhicule est modifié en base (prix en centimes)');
+    check($productRow($car1)['model'] === 'Yaris GR' && (int) $productRow($car1)['price_per_day'] === 6550, 'le véhicule est modifié en base (prix en Ariary)');
     $response = $manager->request('GET', '/produits/' . $car1);
     check(str_contains($response['body'], 'Véhicule modifié avec succès.'), 'le message de succès est affiché');
     $response = $manager->request('POST', '/produits/' . $car1, array_merge($valid, ['_csrf' => '']));
@@ -284,7 +284,7 @@ try {
     ];
     $response = $manager->request('GET', '/commandes/' . $ownOrder . '/edit');
     check($response['status'] === 200 && str_contains($response['body'], 'name="status"') && str_contains($response['body'], 'value="Aéroport"'), 'le formulaire de réservation est prérempli et montre le statut au gestionnaire');
-    check((int) $orderRow($ownOrder)['total_cents'] === 15000, 'total de départ : 3 jours × 50,00 €');
+    check((int) $orderRow($ownOrder)['total_ariary'] === 15000, 'total de départ : 3 jours × 5 000 Ar');
 
     // 4a. conflit avec la réservation d'un autre client : rejet, aucune écriture
     $response = $manager->request('POST', '/commandes/' . $ownOrder, $edit(['pickup_date' => $day(19), 'return_date' => $day(21)]));
@@ -292,15 +292,15 @@ try {
     check(preg_match('#id="pickup_date"[^>]*aria-invalid="true".*?id="pickup_date_error"[^>]*>\s*Toyota Yaris n’est pas disponible#s', $response['body']) === 1, 'l’erreur de disponibilité s’affiche sous la date de départ');
     check(str_contains($response['body'], 'value="' . $day(19) . '"'), 'les dates saisies sont conservées');
     $row = $orderRow($ownOrder);
-    check($row['pickup_date'] === $day(10) && $row['return_date'] === $day(13) && (int) $row['total_cents'] === 15000, 'la réservation et son total n’ont pas changé (rollback)');
+    check($row['pickup_date'] === $day(10) && $row['return_date'] === $day(13) && (int) $row['total_ariary'] === 15000, 'la réservation et son total n’ont pas changé (rollback)');
 
     // 4b. prolongation : la réservation ne se bloque pas elle-même, le total est recalculé
     $response = $manager->request('POST', '/commandes/' . $ownOrder, $edit(['return_date' => $day(15)]));
     $row = $orderRow($ownOrder);
     check($response['status'] === 303 && $response['location'] === '/commandes/' . $ownOrder, 'prolonger de 2 jours redirige vers la fiche');
-    check($row['return_date'] === $day(15) && (int) $row['total_cents'] === 25000, 'total recalculé : 5 jours × 50,00 €');
+    check($row['return_date'] === $day(15) && (int) $row['total_ariary'] === 25000, 'total recalculé : 5 jours × 5 000 Ar');
     $response = $manager->request('GET', '/commandes/' . $ownOrder);
-    check(str_contains($response['body'], 'Réservation modifiée avec succès.') && str_contains($response['body'], '250,00'), 'la fiche affiche le message et le nouveau total');
+    check(str_contains($response['body'], 'Réservation modifiée avec succès.') && str_contains($response['body'], '25 000 Ar'), 'la fiche affiche le message et le nouveau total');
 
     // 4c. validations
     $response = $manager->request('POST', '/commandes/' . $ownOrder, $edit(['pickup_date' => $day(-2), 'return_date' => $day(5)]));

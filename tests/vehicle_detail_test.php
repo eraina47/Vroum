@@ -57,7 +57,7 @@ $order->execute([
     ':return_date' => $today->modify('+3 days')->format('Y-m-d'),
 ]);
 $pdo->prepare(
-    'INSERT INTO order_line (order_id, product_id, product_name_snapshot, quantity, unit_price_cents)
+    'INSERT INTO order_line (order_id, product_id, product_name_snapshot, quantity, unit_price_ariary)
      VALUES (:order_id, 1, \'Renault Clio\', 1, 7500)'
 )->execute([':order_id' => (int) $pdo->lastInsertId()]);
 
@@ -73,8 +73,8 @@ if (
     str_contains($unavailableVehicle, 'aria-label="Fil d’Ariane"')
     || !str_contains($unavailableVehicle, 'Renault Clio')
     || !str_contains($unavailableVehicle, '/images/cars/1.png')
-    || !str_contains($unavailableVehicle, '75,00 € / jour')
-    || !str_contains($unavailableVehicle, 'Caution : 300,00 €')
+    || !str_contains($unavailableVehicle, '7 500 Ar / jour')
+    || !str_contains($unavailableVehicle, 'Caution : 30 000 Ar')
     || !str_contains($unavailableVehicle, 'Périodes déjà réservées')
     || !str_contains($unavailableVehicle, $today->modify('-1 day')->format('d/m/Y'))
     || !str_contains($unavailableVehicle, 'GPS')

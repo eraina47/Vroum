@@ -38,7 +38,7 @@ $sortColumns = match ($entity) {
         'customer_name' => 'Client',
         'ordered_at' => 'Date',
         'status' => 'Statut',
-        'total_cents' => 'Total',
+        'total_ariary' => 'Total',
     ],
 };
 if (!array_key_exists($currentSort, $sortColumns)) {
@@ -219,7 +219,7 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
                 <?php else: ?>
                     <?php foreach ($sortColumns as $key => $label): ?>
                         <?php $active = $currentSort === $key; ?>
-                        <th class="<?= $key === 'total_cents' ? 'text-end' : '' ?>"
+                        <th class="<?= $key === 'total_ariary' ? 'text-end' : '' ?>"
                             aria-sort="<?= $active ? ($currentDirection === 'asc' ? 'ascending' : 'descending') : 'none' ?>">
                             <a class="text-decoration-none" href="<?= \Vroum\Support\View::escape($sortUrl($key)) ?>">
                                 <?= \Vroum\Support\View::escape($label) ?>
@@ -252,7 +252,7 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
                                 <?= \Vroum\Support\View::escape($record['model']) ?></strong></td>
                         <td><?= \Vroum\Support\View::escape($record['category_name']) ?></td>
                         <td><?= \Vroum\Support\View::escape($record['plate_number']) ?></td>
-                        <td class="text-end"><?= number_format((int) $record['price_per_day'] / 100, 2, ',', ' ') ?> €</td>
+                        <td class="text-end"><?= \Vroum\Support\Money::format((int) $record['price_per_day']) ?></td>
                     <?php else: ?>
                         <td><strong><?= \Vroum\Support\View::escape($record['reference']) ?></strong></td>
                         <td><?= \Vroum\Support\View::escape($record['customer_name']) ?></td>
@@ -260,7 +260,7 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
                             (new DateTimeImmutable($record['ordered_at']))->format('d/m/Y')
                         ) ?></td>
                         <td><?= \Vroum\Support\View::escape($statuses[$record['status']] ?? $record['status']) ?></td>
-                        <td class="text-end"><?= number_format((int) $record['total_cents'] / 100, 2, ',', ' ') ?> €</td>
+                        <td class="text-end"><?= \Vroum\Support\Money::format((int) $record['total_ariary']) ?></td>
                     <?php endif; ?>
                     <td class="text-nowrap">
                         <a class="btn btn-sm btn-outline-secondary"

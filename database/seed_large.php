@@ -39,10 +39,10 @@ try {
     $insert = $pdo->prepare(
         'INSERT INTO "order" (
             reference, customer_id, status, pickup_date, return_date,
-            pickup_location, return_location, ordered_at, total_cents
+            pickup_location, return_location, ordered_at, total_ariary
         ) VALUES (
             :reference, :customer_id, :status, :pickup_date, :return_date,
-            :pickup_location, :return_location, :ordered_at, :total_cents
+            :pickup_location, :return_location, :ordered_at, :total_ariary
         )'
     );
     $statuses = ['en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee'];
@@ -61,7 +61,7 @@ try {
             ':pickup_location' => 'Agence Benchmark',
             ':return_location' => 'Agence Benchmark',
             ':ordered_at' => gmdate('Y-m-d\TH:i:s\Z', $timestamp),
-            ':total_cents' => 10000 + ($index % 50000),
+            ':total_ariary' => 10000 + ($index % 50000),
         ]);
     }
     $pdo->commit();
@@ -80,7 +80,7 @@ $dateParameters = [
 ];
 $queries = [
     'Liste paginée (plage de dates)' => [
-        'SELECT o.id, o.reference, c.name AS customer_name, o.status, o.ordered_at, o.total_cents
+        'SELECT o.id, o.reference, c.name AS customer_name, o.status, o.ordered_at, o.total_ariary
          FROM "order" o
          JOIN customer c ON c.id = o.customer_id
          WHERE o.supprime_le IS NULL
@@ -102,7 +102,7 @@ $queries = [
         $dateParameters,
     ],
     'Réservations confirmées (plage de dates)' => [
-        'SELECT o.id, o.reference, c.name AS customer_name, o.status, o.ordered_at, o.total_cents
+        'SELECT o.id, o.reference, c.name AS customer_name, o.status, o.ordered_at, o.total_ariary
          FROM "order" o
          JOIN customer c ON c.id = o.customer_id
          WHERE o.supprime_le IS NULL

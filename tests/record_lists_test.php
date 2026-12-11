@@ -70,10 +70,10 @@ if ($products['total'] !== 1 || $products['records'][0]['model'] !== 'Corolla') 
 $orderInsert = $pdo->prepare(
     'INSERT INTO "order" (
         reference, customer_id, status, pickup_date, return_date, pickup_location,
-        return_location, ordered_at, total_cents
+        return_location, ordered_at, total_ariary
     ) VALUES (
         :reference, :customer_id, :status, :pickup_date, :return_date, :pickup_location,
-        :return_location, :ordered_at, :total_cents
+        :return_location, :ordered_at, :total_ariary
     )'
 );
 foreach ([
@@ -89,7 +89,7 @@ foreach ([
         ':pickup_location' => 'Agence',
         ':return_location' => 'Agence',
         ':ordered_at' => $orderedAt,
-        ':total_cents' => 10000,
+        ':total_ariary' => 10000,
     ]);
 }
 $orders = $repository->listRecordsPage('orders', [

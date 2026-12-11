@@ -66,7 +66,7 @@ $legacyUserQuery = $legacyPdo->prepare(
 $legacyUserQuery->execute([':email' => 'legacy-admin@example.test']);
 $migratedLegacyUser = $legacyUserQuery->fetch();
 $migratedOption = $legacyPdo->query(
-    'SELECT price_cents, billing_mode FROM rental_option WHERE name = \'GPS\''
+    'SELECT price_ariary, billing_mode FROM rental_option WHERE name = \'GPS\''
 )->fetch();
 $removedLegacyOption = $legacyPdo->query(
     'SELECT COUNT(*) FROM rental_option WHERE name = \'Siège bébé\''
@@ -86,7 +86,7 @@ if (
     || (int) $migratedLegacyUser['session_version'] !== 0
     || $migratedLegacyUser['locale'] !== 'fr'
     || $migratedOption === false
-    || (int) $migratedOption['price_cents'] !== 500
+    || (int) $migratedOption['price_ariary'] !== 20000
     || $migratedOption['billing_mode'] !== 'per_day'
     || (int) $removedLegacyOption !== 0
 ) {
