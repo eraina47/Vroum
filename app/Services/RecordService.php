@@ -654,8 +654,13 @@ final class RecordService
         }
 
         $reference = 'VRM-' . gmdate('ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+        $idempotencyKey = $input['idempotency_key'] ?? bin2hex(random_bytes(32));
+        if (!is_string($idempotencyKey) || preg_match('/\A[a-f0-9]{64}\z/', $idempotencyKey) !== 1) {
+            throw new FieldValidationException('idempotency_key', 'Le jeton de réservation est invalide. Rechargez le formulaire.');
+        }
 
         return [
+            'idempotency_key' => $idempotencyKey,
             'customer_id' => $customerId,
             'reference' => $reference,
             'pickup_date' => $pickupDate,

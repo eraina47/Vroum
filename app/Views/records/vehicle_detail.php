@@ -61,18 +61,18 @@
                         <?php endif; ?>
                     </form>
                 <?php elseif (!$isAvailable): ?>
-                    <button class="btn btn-primary" type="button" disabled>Réserver</button>
+                    <button class="btn btn-primary" type="button" disabled><?= \Vroum\Support\View::escape(t('catalog.book')) ?></button>
                     <p class="small text-danger mt-2 mb-0" role="status">
                         <?= \Vroum\Support\View::escape($unavailableReason ?? 'Ce véhicule est indisponible.') ?>
                     </p>
                 <?php elseif ($canReserve): ?>
                     <a class="btn btn-primary"
-                       href="<?= \Vroum\Support\View::escape($reservationUrl) ?>">Réserver</a>
+                       href="<?= \Vroum\Support\View::escape($reservationUrl) ?>"><?= \Vroum\Support\View::escape(t('catalog.book')) ?></a>
                 <?php elseif (!$isAuthenticated): ?>
-                    <a class="btn btn-primary" href="/login">Réserver</a>
+                    <a class="btn btn-primary" href="/login"><?= \Vroum\Support\View::escape(t('catalog.book')) ?></a>
                     <p class="small text-muted mt-2 mb-0">Connectez-vous pour poursuivre la réservation.</p>
                 <?php else: ?>
-                    <button class="btn btn-primary" type="button" disabled>Réserver</button>
+                    <button class="btn btn-primary" type="button" disabled><?= \Vroum\Support\View::escape(t('catalog.book')) ?></button>
                     <p class="small text-muted mt-2 mb-0">
                         Votre compte ne permet pas de réserver ce véhicule.
                     </p>

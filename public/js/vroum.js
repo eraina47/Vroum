@@ -1,5 +1,51 @@
 /* Vroum — petits comportements du menu (aucune dépendance en plus de Bootstrap). */
 (() => {
+    const connectionBanner = document.getElementById('connection-banner');
+    const showConnection = (online, announce = false) => {
+        if (!connectionBanner) return;
+        connectionBanner.classList.toggle('d-none', online && !announce);
+        connectionBanner.querySelector('[aria-hidden="true"]').textContent = online ? '✓' : '⚠';
+        connectionBanner.querySelector('[data-connection-text]').textContent = online
+            ? connectionBanner.dataset.online : connectionBanner.dataset.offline;
+    };
+    window.addEventListener('offline', () => showConnection(false));
+    window.addEventListener('online', () => {
+        showConnection(true, true);
+        setTimeout(() => connectionBanner?.classList.add('d-none'), 3500);
+    });
+    if (!navigator.onLine) showConnection(false);
+
+    const reservationForm = document.getElementById('reservation-form');
+    if (reservationForm) {
+        const retryMessage = document.getElementById('reservation-network-message');
+        const retryButton = document.getElementById('reservation-retry');
+        let reservationSending = false;
+        reservationForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (reservationSending) return;
+            reservationSending = true;
+            retryMessage.classList.add('d-none');
+            try {
+                const response = await fetch(reservationForm.action, {
+                    method: 'POST', body: new FormData(reservationForm), credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'fetch' },
+                });
+                if (!response.ok) {
+                    const html = await response.text();
+                    history.replaceState(null, '', response.url);
+                    document.open(); document.write(html); document.close();
+                    return;
+                }
+                location.assign(response.url);
+            } catch (error) {
+                retryMessage.classList.remove('d-none');
+                retryButton.focus();
+            } finally {
+                reservationSending = false;
+            }
+        });
+        retryButton?.addEventListener('click', () => reservationForm.requestSubmit());
+    }
     // 1. Met en évidence le lien du menu correspondant à la page courante.
     const path = location.pathname.replace(/\/+$/, '') || '/';
     document.querySelectorAll('.site-header a.nav-link[href]').forEach((link) => {

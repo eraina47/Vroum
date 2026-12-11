@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" data-bs-theme="light">
+<html lang="<?= \Vroum\Support\View::escape($_SESSION['current_user']['locale'] ?? 'fr') ?>" data-bs-theme="light">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,7 +18,11 @@
     <link href="/css/vroum.css" rel="stylesheet">
 </head>
 <body>
-<a class="skip-link" href="#contenu">Aller au contenu</a>
+<div id="connection-banner" class="alert alert-warning rounded-0 text-center mb-0 d-none" role="status" aria-live="polite"
+     data-offline="<?= \Vroum\Support\View::escape(t('network.offline')) ?>" data-online="<?= \Vroum\Support\View::escape(t('network.online')) ?>">
+    <span aria-hidden="true">⚠</span> <span data-connection-text></span>
+</div>
+<a class="skip-link" href="#contenu"><?= \Vroum\Support\View::escape(t('menu.home')) ?></a>
 <?php
 $isAuthenticated = is_array($currentUser ?? null);
 $currentRole = $isAuthenticated ? ($currentUser['role'] ?? null) : null;
@@ -40,30 +44,30 @@ $can = static fn (string $permission): bool => \Vroum\Support\Permissions::allow
             <div class="collapse navbar-collapse" id="mainNav">
                 <div class="navbar-nav main-links mx-lg-auto">
                     <?php if ($isAuthenticated): ?>
-                        <a class="nav-link" href="/accueil">Accueil</a>
+                        <a class="nav-link" href="/accueil"><?= \Vroum\Support\View::escape(t('menu.home')) ?></a>
                     <?php endif; ?>
                     <?php if ($canViewPublicCatalog): ?>
-                        <a class="nav-link" href="/catalogue">Catalogue</a>
+                        <a class="nav-link" href="/catalogue"><?= \Vroum\Support\View::escape(t('menu.catalog')) ?></a>
                     <?php endif; ?>
                     <?php if ($can('view_dashboard')): ?>
-                        <a class="nav-link" href="/dashboard">Tableau de bord</a>
+                        <a class="nav-link" href="/dashboard"><?= \Vroum\Support\View::escape(t('menu.dashboard')) ?></a>
                     <?php endif; ?>
                     <?php if ($can('products.manage')): ?>
-                        <a class="nav-link" href="/produits">Véhicules</a>
+                        <a class="nav-link" href="/produits"><?= \Vroum\Support\View::escape(t('menu.vehicles')) ?></a>
                     <?php endif; ?>
                     <?php if ($can('customers.view')): ?>
-                        <a class="nav-link" href="/clients">Clients</a>
+                        <a class="nav-link" href="/clients"><?= \Vroum\Support\View::escape(t('menu.customers')) ?></a>
                     <?php endif; ?>
                     <?php if ($can('orders.view')): ?>
                         <a class="nav-link" href="/commandes">
-                            <?= \Vroum\Support\Permissions::canAccessAllRecords($currentRole) ? 'Réservations' : 'Mes réservations' ?>
+                            <?= \Vroum\Support\View::escape(t(\Vroum\Support\Permissions::canAccessAllRecords($currentRole) ? 'menu.orders' : 'menu.my_orders')) ?>
                         </a>
                     <?php endif; ?>
                 </div>
                 <div class="nav-actions d-flex align-items-lg-center gap-2">
                     <button class="btn btn-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#settingsPanel"
                             aria-expanded="false" aria-controls="settingsPanel">
-                        Paramètres
+                        <?= \Vroum\Support\View::escape(t('menu.settings')) ?>
                     </button>
                     <?php if ($isAuthenticated): ?>
                         <span class="user-chip">

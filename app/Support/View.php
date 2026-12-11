@@ -10,6 +10,7 @@ final class View
 {
     public static function render(string $template, array $data = []): void
     {
+        require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'lang' . DIRECTORY_SEPARATOR . 'bootstrap.php';
         $viewPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'Views' . DIRECTORY_SEPARATOR
             . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $template) . '.php';
         if (!is_file($viewPath)) {

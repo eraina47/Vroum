@@ -40,12 +40,15 @@ Les écrans de gestion sont :
 - le tableau de bord : 3 chiffres et un graphique, avec une période au choix ;
 - l'administration des comptes : on change les rôles et on approuve les demandes de nouveau mot de passe.
 
-## Ce qui n'est pas encore fait (niveau 3, partie 1)
+## Ce qui n'est pas encore fini
 
-- La vérification de l'adresse e-mail quand on s'inscrit (aujourd'hui, seul le changement d'adresse est vérifié).
-- Le journal des actions : la table `audit_log` et l'ecran `/admin/journal` existent. Il reste a journaliser les connexions echouees, les suppressions logiques et les changements de role.
-- Les maquettes, la note de recherche et le fil d'Ariane.
-
+- Les alertes de stock bas et de réservations en retard ne sont pas présentes dans le tableau de bord. Les indicateurs et le graphique existent ; voir `docs/maquettes.md` pour la zone à concevoir.
+- Les maquettes visuelles ne sont pas dessinées. `docs/maquettes.md` est seulement la liste des écrans et des contenus attendus.
+- `docs/note_recherche.md` contient une question, des sources et un plan de recherche ; le binôme doit relire la synthèse et compléter ses observations personnelles.
+- Le scénario DevTools > Network > Offline de `docs/scenario_demo_niveau3.md` n'a pas encore été exécuté manuellement.
+- Le dernier audit a trouvé 7 tests en échec sur 24. Les fichiers concernés sont `catalog_filters_test.php`, `catalog_test.php`, `customers_routes_test.php`, `email_verification_test.php`, `navigation_test.php`, `orders_products_edit_routes_test.php` et `trash_routes_test.php`. Corriger ou expliquer chaque échec avant de déclarer la suite complète verte.
+- La vérification d'e-mail à l'inscription et le journal d'audit ont des routes et des tests dans le dépôt, mais le test de parcours de vérification d'e-mail échoue encore ; ne pas les déclarer entièrement validés avant ce diagnostic.
+- Les essais complets sur téléphone et ordinateur, ainsi que le résultat de la démonstration, restent à renseigner par le binôme : …
 ## Ce qu'il faut avoir installé
 
 - PHP 8.2 ou plus, avec `pdo_sqlite`
@@ -77,12 +80,11 @@ Pour créer aussi les comptes et les données de démonstration, écrire d'abord
 
 Les comptes de démonstration sont :
 
-| Compte | Rôle |
+| Compte | Rôle |mdp|
 |---|---|
-| `admin@example.test` | administrateur |
-| `manager@example.test` | gestionnaire |
-| `visitor@example.test` | visiteur |
-| `client@example.test` | utilisateur (e-mail vérifié, 2 réservations) |
+| `admin@example.test` | administrateur |1234
+| `manager@example.test` | gestionnaire |1234
+
 
 Ils ont tous le mot de passe écrit dans `VROUM_SEED_PASSWORD` au moment de leur création. Le seed ajoute 6 catégories, 12 véhicules, 6 clients et 10 réservations (passées, en cours et à venir). Il lit `database/seed.sql`. Si les données de démonstration existent déjà, elles sont mises à jour, mais les comptes déjà créés ne sont pas remplacés.
 
@@ -156,16 +158,7 @@ La base est créée dans `database/vroum.sqlite` avec `database/schema.sql`. Les
 
 Dans la table `product`, chaque ligne est un véhicule. Les montants `price_per_day`, `deposit_amount` et `unit_price_ariary` sont des nombres entiers en Ariary. `unit_price_ariary` est le prix par jour copié au moment de la réservation. Les options sont reliées aux lignes de réservation par une relation plusieurs-à-plusieurs. Le total se recalcule avec la durée et le mode de facturation des options.
 
-```mermaid
-erDiagram
-    USER ||--o| CUSTOMER : "a une fiche"
-    USER ||--o{ AUDIT_LOG : "fait"
-    CATEGORY ||--o{ PRODUCT : "range"
-    CUSTOMER ||--o{ ORDER : "passe"
-    ORDER ||--|{ ORDER_LINE : "contient"
-    PRODUCT ||--o{ ORDER_LINE : "est louée dans"
-    ORDER_LINE ||--o{ ORDER_LINE_RENTAL_OPTION : "choisit"
-    RENTAL_OPTION ||--o{ ORDER_LINE_RENTAL_OPTION : "est choisie dans"
+
 
     USER {
         int id PK
@@ -264,8 +257,8 @@ La migration `database/migrations/20261209_vehicle_release.php` ajoute le suivi 
 - `GET /dashboard` (permission `view_dashboard`, pour les gestionnaires et les administrateurs) : 3 chiffres (réservations du jour, chiffre d'affaires, en attente) et un graphique. La période se choisit avec `?periode=7j|30j|mois` (`7j` par défaut, seules ces valeurs sont permises). Chaque chiffre est un lien vers `/commandes` avec les mêmes filtres (`periode`, `status`, `exclure_annulees=1`). La liste et le tableau de bord utilisent la même règle dans `RecordRepository::applyOrderFilters`. Test : `composer test:dashboard`.
 - Profil (permission `manage_profile`) : `GET/POST /profil`, `GET/POST /profil/mot-de-passe`, `POST /profil/email`, `GET/POST /profil/email/confirmation`. Aucun champ `role` n'est accepté, il faut l'ancien mot de passe, et le changement d'e-mail se confirme avec un lien. Test : `composer test:profile-routes`.
 - Administration des comptes (permission `manage_accounts`) : `GET /admin/utilisateurs`, `POST /admin/utilisateurs/{id}/role`, `POST /admin/utilisateurs/{id}/reset-password`, `GET /admin/utilisateurs/{id}/reset-result`. Un administrateur ne peut pas se retirer son propre rôle ni retirer le dernier administrateur actif (c'est vérifié dans `UserRepository::updateRoleKeepingAnAdministrator`). Test : `composer test:admin-users`.
-- Mot de passe oubli� (public) : `GET /forgot-password` puis `POST /forgot-password`. Le client saisit son e-mail, son nouveau mot de passe et la confirmation ; le changement est imm�diat, sans validation par un administrateur.
+- Mot de passe oubli� (public) : `GET /forgot-password` puis `POST /forgot-password`. Le client saisit son e-mail, son nouveau mot de passe et la confirmation ; le changement est imm�diat, sans validation par un administrateur.
 
 ## E-mails
 
-� l�inscription, un lien de v�rification d�adresse est envoy� et expire apr�s 24 heures. Une adresse v�rifi�e est n�cessaire pour r�server. Les comptes pr�sents lors de la migration et les comptes de d�monstration sont consid�r�s comme v�rifi�s. Le bandeau permet de renvoyer le lien; les demandes sont limit�es et re�oivent toujours une r�ponse neutre. Le changement d�adresse depuis le profil est �galement confirm� par lien. Configurez le serveur SMTP, l�exp�diteur et VROUM_BASE_URL dans .env.
+� l�inscription, un lien de v�rification d�adresse est envoy� et expire apr�s 24 heures. Une adresse v�rifi�e est n�cessaire pour r�server. Les comptes pr�sents lors de la migration et les comptes de d�monstration sont consid�r�s comme v�rifi�s. Le bandeau permet de renvoyer le lien; les demandes sont limit�es et re�oivent toujours une r�ponse neutre. Le changement d�adresse depuis le profil est �galement confirm� par lien. Configurez le serveur SMTP, l�exp�diteur et VROUM_BASE_URL dans .env.

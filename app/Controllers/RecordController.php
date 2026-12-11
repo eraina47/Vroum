@@ -270,6 +270,9 @@ final class RecordController
         ?int $id = null,
         array $fieldErrors = []
     ): void {
+        if ($entity === 'orders' && $isNew && empty($record['idempotency_key'])) {
+            $record['idempotency_key'] = bin2hex(random_bytes(32));
+        }
         View::render('records/form', array_merge(
             [
                 'title' => $entity === 'orders'

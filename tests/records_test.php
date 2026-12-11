@@ -78,7 +78,7 @@ if ($customerA === null || $customerB === null || !isset(
     throw new RuntimeException('Les fiches client ou options de location de test sont absentes.');
 }
 
-$orderId = $service->create('orders', [
+$reservationInput = [
     'customer_id' => (string) $customerB['id'],
     'pickup_date' => $pickupDate,
     'return_date' => $returnDate,
@@ -89,7 +89,13 @@ $orderId = $service->create('orders', [
         (string) $rentalOptions['GPS'],
         (string) $rentalOptions['Conducteur supplémentaire'],
     ]],
-], $userA);
+    'idempotency_key' => str_repeat('a', 64),
+];
+$orderId = $service->create('orders', $reservationInput, $userA);
+$retryOrderId = $service->create('orders', $reservationInput, $userA);
+if ($retryOrderId !== $orderId || (int) $pdo->query('SELECT COUNT(*) FROM "order"')->fetchColumn() !== 1) {
+    throw new RuntimeException('Le même jeton idempotent a créé une deuxième réservation.');
+}
 $order = $service->find('orders', $orderId, $userA);
 $savedCustomerId = (int) $pdo->query(
     'SELECT customer_id FROM "order" WHERE id = ' . $orderId

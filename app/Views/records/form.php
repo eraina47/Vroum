@@ -154,6 +154,11 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                 <?php endif; ?>
                 <form method="post" action="<?= $action ?>" class="row g-3" id="reservation-form">
                     <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
+                    <input type="hidden" name="idempotency_key" value="<?= \Vroum\Support\View::escape($values['idempotency_key'] ?? '') ?>">
+                    <div id="reservation-network-message" class="alert alert-warning d-none" role="alert" aria-live="assertive">
+                        <span><?= \Vroum\Support\View::escape(t('network.retry')) ?></span>
+                        <button type="button" class="btn btn-sm btn-outline-dark ms-2" id="reservation-retry"><?= \Vroum\Support\View::escape(t('network.retry_button')) ?></button>
+                    </div>
                     <?php if (!empty($isSelfBooking)): ?>
                         <div class="col-12">
                             <p class="mb-0">

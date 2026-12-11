@@ -832,6 +832,15 @@ final class RecordRepository
             $this->pdo->exec('BEGIN IMMEDIATE');
             $transactionStarted = true;
 
+            $existingOrder = $this->pdo->prepare('SELECT id FROM "order" WHERE idempotency_key = :key LIMIT 1');
+            $existingOrder->execute([':key' => $record['idempotency_key']]);
+            $existingId = $existingOrder->fetchColumn();
+            if ($existingId !== false) {
+                $this->pdo->exec('COMMIT');
+                $transactionStarted = false;
+                return (int) $existingId;
+            }
+
             $customerQuery = $this->pdo->prepare(
                 'SELECT id FROM customer
                  WHERE id = :id AND supprime_le IS NULL'
@@ -876,9 +885,9 @@ final class RecordRepository
 
             $insertOrder = $this->pdo->prepare(
                 'INSERT INTO "order"
-                    (reference, customer_id, status, pickup_date, return_date, pickup_location, return_location)
+                    (reference, customer_id, status, pickup_date, return_date, pickup_location, return_location, idempotency_key)
                  VALUES
-                    (:reference, :customer_id, :status, :pickup_date, :return_date, :pickup_location, :return_location)'
+                    (:reference, :customer_id, :status, :pickup_date, :return_date, :pickup_location, :return_location, :idempotency_key)'
             );
             $insertOrder->execute([
                 ':reference' => $record['reference'],
@@ -888,6 +897,7 @@ final class RecordRepository
                 ':return_date' => $record['return_date'],
                 ':pickup_location' => $record['pickup_location'],
                 ':return_location' => $record['return_location'],
+                ':idempotency_key' => $record['idempotency_key'],
             ]);
             $orderId = (int) $this->pdo->lastInsertId();
             $productQuery = $this->pdo->prepare(

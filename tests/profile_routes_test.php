@@ -78,9 +78,12 @@ try {
     // 2. Profil : champ role falsifié ------------------------------------------------------
     echo "\nProfil et champ role falsifié\n";
     $csrf = $alice->csrf('/profil');
-    $result = $alice->request('POST', '/profil', ['_csrf' => $csrf, 'display_name' => 'Alice Modifiée', 'locale' => 'en']);
+    $result = $alice->request('POST', '/profil', ['_csrf' => $csrf, 'display_name' => 'Alice Modifiée', 'locale' => 'en', 'notifications_enabled' => '0']);
     check($result['status'] === 303 && $result['location'] === '/profil', 'POST /profil valide : redirection vers /profil');
     check($row($aliceId)['display_name'] === 'Alice Modifiée' && $row($aliceId)['locale'] === 'en', 'nom et langue enregistrés');
+    check((int) $pdo->query('SELECT notifications_enabled FROM user_preference WHERE user_id = ' . $aliceId)->fetchColumn() === 0, 'préférence de notifications enregistrée dans user_preference');
+    $result = $alice->request('POST', '/profil', ['_csrf' => $csrf, 'display_name' => 'Alice Modifiée', 'locale' => 'en', 'notifications_enabled' => 'yes']);
+    check($result['status'] === 422 && (int) $pdo->query('SELECT notifications_enabled FROM user_preference WHERE user_id = ' . $aliceId)->fetchColumn() === 0, 'valeur invalide des notifications refusée');
 
     foreach (['administrateur', 'gestionnaire'] as $forged) {
         $result = $alice->request('POST', '/profil', [

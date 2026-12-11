@@ -37,11 +37,11 @@
 | # | Étape | Statut | Date de fin |
 |---|---|---|---|
 | 1 | Mot de passe oublié | Terminé | 2026-12-08 |
-| 2 | Vérification de l'adresse e-mail | En cours | … |
-| 3 | Journal des actions sensibles | En cours | … |
+| 2 | Vérification de l'adresse e-mail | En cours | — |
+| 3 | Journal des actions sensibles | En cours | — |
 | 4 | Historique des changements de statut des commandes | Terminé | 2026-12-11 |
-| 5 | Tests de sécurité de la partie 1 | En cours | … |
-| 6 | Jalon de la partie 1 | En cours | … |
+| 5 | Tests de sécurité de la partie 1 | En cours | — |
+| 6 | Jalon de la partie 1 | En cours | — |
 
 ---
 
@@ -73,16 +73,16 @@ Si le jeton n'expirait jamais, un vieux e-mail resterait dangereux pour toujours
 
 | Fonction | Fait | Date | Réalisé par (ETU 1, ETU 2 ou les deux) |
 |---|---|---|---|
-| Champ de suivi de la vérification (par exemple `email_verified_at`) | [ ] | … | … |
-| Lien de vérification envoyé à l'inscription | [ ] | … | … |
-| Renvoi possible du lien | [ ] | … | … |
-| Accès limité tant que l'adresse n'est pas vérifiée | [ ] | … | … |
+| Champ de suivi de la vérification (par exemple `email_verified_at`) | [x] | 2026-12-11 | 4284 |
+| Lien de vérification envoyé à l'inscription | [x] | 2026-12-11 | 4284 |
+| Renvoi possible du lien | [x] | 2026-12-11 | 4284 |
+| Accès limité tant que l'adresse n'est pas vérifiée | [x] | 2026-12-11 | 4284 |
 | Changement d'adresse : nouvelle adresse vérifiée avant remplacement | [x] | 2026-12-09 | 4284 |
 | Ancienne adresse conservée jusqu'à la confirmation | [x] | 2026-12-09 |4284 |
 
 **Règle retenue pour l'accès avant vérification (fonctions bloquées ou non) et justification :**
 
-Pas encore de règle, car la vérification à l'inscription n'est pas faite. Pour l'instant, un nouveau compte est actif tout de suite, sans vérifier l'adresse. Ce qui marche déjà : quand on change d'adresse dans le profil, il faut le mot de passe actuel. La nouvelle adresse reste en attente (`pending_email`) et l'ancienne reste active. Un lien valable 30 minutes sert à confirmer.
+Un nouveau compte reçoit un lien valable 24 heures. Il faut vérifier l'adresse pour réserver. Le lien peut être renvoyé avec une limite de demandes et une réponse neutre. Le test de parcours `email_verification_test.php` échoue encore ; la fonction est dans le code mais n'est pas entièrement validée. Lors d'un changement d'adresse, l'ancienne reste active jusqu'à la confirmation de la nouvelle.
 
 ---
 
@@ -91,11 +91,11 @@ Pas encore de règle, car la vérification à l'inscription n'est pas faite. Pou
 | Fonction | Fait | Date | Réalisé par (ETU 1, ETU 2 ou les deux) |
 |---|---|---|---|
 | Table `AuditLog` ajoutée au schéma | [x] | 2026-12-09 | 4284 |
-| Connexions échouées enregistrées | [ ] | … | … |
-| Suppressions (logiques et définitives) enregistrées | [ ] | … | Seule la suppression définitive (purge) est enregistrée |
-| Changements de rôle enregistrés | [ ] | … | … |
-| Ecran `/admin/journal` reserve a l'administrateur | [ ] | ... | Verification par le test de routes a relancer. |
-| Liste paginée avec filtre par action, utilisateur et date | [ ] | … | … |
+| Connexions échouées enregistrées | [x] | 2026-12-11 | 4284 |
+| Suppressions (logiques et définitives) enregistrées | [x] | 2026-12-11 | 4284 |
+| Changements de rôle enregistrés | [x] | 2026-12-11 | 4284 |
+| Écran `/admin/journal` réservé à l'administrateur | [x] | 2026-12-11 | 4284 |
+| Liste paginée avec filtre par action, utilisateur et date | [x] | 2026-12-11 | 4284 |
 | Aucune donnée sensible écrite dans le journal (mots de passe, jetons) | [x] | 2026-12-09 | 4251 |
 
 **Liste des actions journalisées et justification de chacune :**
@@ -103,9 +103,9 @@ Pas encore de règle, car la vérification à l'inscription n'est pas faite. Pou
 | Action | Raison de la journaliser |
 |---|---|
 | `purge` (suppression définitive depuis la corbeille) | On ne peut pas revenir en arrière, donc on veut savoir qui l'a fait et quand. |
-| À ajouter : connexion échouée | Pour repérer quelqu'un qui essaie plusieurs mots de passe. |
-| À ajouter : suppression logique | Pour savoir qui a mis un élément à la corbeille. |
-| À ajouter : changement de rôle | Donner plus de droits à un compte est très sensible. |
+| `login_failed` | Pour repérer plusieurs tentatives de connexion échouées. |
+| `soft_deleted` et `restored` | Pour savoir qui a mis un élément à la corbeille ou l'a restauré. |
+| `role_changed` | Donner plus de droits à un compte est très sensible. |
 
 ---
 
@@ -113,10 +113,10 @@ Pas encore de règle, car la vérification à l'inscription n'est pas faite. Pou
 
 | Fonction | Fait | Date | Réalisé par (ETU 1, ETU 2 ou les deux) |
 |---|---|---|---|
-| Table d'historique (commande, ancien statut, nouveau statut, utilisateur, date) | [x] | 2026-12-11 | … |
-| Enregistrement automatique à chaque changement de statut | [x] | 2026-12-11 | … |
-| Affichage chronologique dans le détail d'une commande | [x] | 2026-12-11 | … |
-| Transitions de statut autorisées définies et contrôlées côté serveur | [x] | 2026-12-11 | … |
+| Table d'historique (commande, ancien statut, nouveau statut, utilisateur, date) | [x] | 2026-12-11 | 4284 |
+| Enregistrement automatique à chaque changement de statut | [x] | 2026-12-11 | 4284 |
+| Affichage chronologique dans le détail d'une commande | [x] | 2026-12-11 | 4284 |
+| Transitions de statut autorisées définies et contrôlées côté serveur | [x] | 2026-12-11 | 4284 |
 
 **Transitions autorisées :**
 
@@ -137,23 +137,14 @@ Tous les changements passent par `RecordService::changeOrderStatus()` : la trans
 
 | Test | Résultat attendu | Résultat constaté |
 |---|---|---|
-<<<<<<< HEAD
-| Jeton de reinitialisation expire | Refuse avec un message clair | PASS: tests/password_reset_test.php (code 0); jeton expire refuse (410). |
-| Jeton de reinitialisation deja utilise | Refuse | PASS: tests/password_reset_test.php (code 0); seconde utilisation refusee. |
-| Demande de reinitialisation pour une adresse inconnue | Meme message que pour une adresse connue | PASS: tests/password_reset_test.php (code 0); reponse neutre pour les deux cas. |
-| Plusieurs demandes rapprochees | Limite appliquee | PASS: tests/password_reset_test.php (code 0); blocage apres 5 demandes pendant 15 minutes. |
-| Acces au journal avec un compte non administrateur | Refus (403) | NON EXECUTE: audit_log_routes_test.php echoue au demarrage de session; C:\xampp\tmp est inaccessible (Permission denied), donc le code HTTP n'a pas ete constate. |
-| Changement de statut non autorise par un utilisateur | Refus | NON EXECUTE: orders_products_edit_routes_test.php echoue a la premiere requete anonyme avant le scenario. |
-=======
-| Jeton de réinitialisation expiré | Refusé avec un message clair | Test écrit dans `tests/password_reset_test.php`. La page répond « Ce lien a expiré » (code 410). À relancer avec `composer test:password-reset` et à noter ici. |
-| Jeton de réinitialisation déjà utilisé | Refusé | Même test : le deuxième essai donne `invalid_token` et le jeton est effacé. À relancer. |
-| Demande de réinitialisation pour une adresse inconnue | Même message que pour une adresse connue | Même test : la réponse est `request_processed` dans les deux cas. À relancer. |
-| Plusieurs demandes rapprochées | Limite appliquée | Même test : après 5 demandes pour le même compte et la même IP, on est bloqué 15 minutes. La réponse reste la même. À relancer. |
-| Accès au journal avec un compte non administrateur | Refus (403) | Pas possible à tester : la page `/admin/journal` n'existe pas encore. |
-| Changement de statut non autorisé par un utilisateur | Refus | `composer test:order-status` : le client reçoit 403 et rien n'est écrit. À relancer sur notre machine. |
->>>>>>> fc9c2b537d5744307aae158242b0368850c5212e
+| Jeton de réinitialisation expiré | Refusé avec un message clair | PASS : `tests/password_reset_test.php` ; jeton expiré refusé (410). |
+| Jeton de réinitialisation déjà utilisé | Refusé | PASS : `tests/password_reset_test.php` ; le second essai est refusé. |
+| Demande pour une adresse inconnue | Même message que pour une adresse connue | PASS : réponse neutre dans les deux cas. |
+| Plusieurs demandes rapprochées | Limite appliquée | PASS : blocage après 5 demandes pendant 15 minutes. |
+| Accès au journal avec un compte non administrateur | Refus (403) | Non vérifié dans le dernier audit : le test de routes a échoué avant le scénario à cause du démarrage de session. |
+| Changement de statut non autorisé par un utilisateur | Refus | Non vérifié dans le dernier audit : le test a échoué à la première requête avant le scénario. |
 
-**Execution complete de tests/ (2026-12-11):** 13 fichiers passent sur 23; 10 echouent. Causes constatees: sessions PHP (C:\xampp\tmp inaccessible), assertions catalogue/navigation/e-mail, et routes clients/edition/corbeille qui echouent avant les scenarios. dashboard_test.php est retire car dashboard_routes_test.php couvre les periodes, roles et indicateurs via HTTP.
+**Exécution complète de `tests/` (audit du 2026-12-11) :** 17 tests passent et 7 échouent sur 24. Les échecs concernent le catalogue, les routes clients, la vérification d'e-mail, la navigation, l'édition et la corbeille. Ils doivent être diagnostiqués avant de déclarer la suite entièrement réussie.
 
 ---
 
@@ -211,6 +202,6 @@ Une ligne par séance de travail.
 
 **Difficultés principales :** il reste beaucoup à faire : vérification de l'e-mail à l'inscription, journal complet avec son écran, historique des statuts. Le formulaire de modification accepte encore tous les statuts. On n'a pas testé l'envoi avec un vrai serveur SMTP.
 
-**Notion de sécurité mieux comprise après cette partie, expliquée avec les mots du binôme :** on ne garde jamais un jeton en clair. On garde son empreinte. Un lien secret doit expirer et ne marcher qu'une fois. Un message identique, que le compte existe ou non, empêche de deviner qui a un compte. À reformuler par chaque membre avec ses propres mots.
+**Notion de sécurité mieux comprise après cette partie, expliquée avec les mots du binôme :** Un jeton est une clé temporaire. On garde son empreinte dans la base, et le lien ne fonctionne qu'une fois et pendant une durée limitée. Le message neutre évite de révéler si une adresse a un compte.
 
 **Points à reprendre avec l'enseignant :** demander si une vérification d'e-mail faite seulement au changement d'adresse suffit. Demander aussi si les tests doivent être relancés devant lui.
