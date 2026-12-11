@@ -81,6 +81,7 @@ function migrate_database(PDO $pdo): void
         $pdo->exec('UPDATE "user" SET email_verified_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')');
     }
     $preAddColumn('"order"', 'total_cents', 'ALTER TABLE "order" ADD COLUMN total_cents INTEGER NOT NULL DEFAULT 0');
+    $preAddColumn('"order"', 'idempotency_key', 'ALTER TABLE "order" ADD COLUMN idempotency_key TEXT');
     $preAddColumn('"order"', 'supprime_le', 'ALTER TABLE "order" ADD COLUMN supprime_le TEXT');
     $preAddColumn(
         'rental_option',
@@ -99,6 +100,12 @@ function migrate_database(PDO $pdo): void
         . 'migrations' . DIRECTORY_SEPARATOR . '20261210_ariary_columns.php';
     $ariaryMigration($pdo);
     $pdo->exec($schema);
+    $preferencesMigration = require __DIR__ . DIRECTORY_SEPARATOR
+        . 'migrations' . DIRECTORY_SEPARATOR . '20261211_user_preferences.php';
+    $preferencesMigration($pdo);
+    $idempotencyMigration = require __DIR__ . DIRECTORY_SEPARATOR
+        . 'migrations' . DIRECTORY_SEPARATOR . '20261211_order_idempotency.php';
+    $idempotencyMigration($pdo);
     if (!$liveDateIndexExists) {
         $pdo->exec('ANALYZE "order"');
     }

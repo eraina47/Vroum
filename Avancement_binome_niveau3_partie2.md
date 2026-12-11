@@ -57,22 +57,11 @@
 
 **Règle retenue pour les données liées (exemple : restaurer un client restaure-t-il ses commandes ?) et justification :**
 
-Une restauration ne remet qu'une seule fiche : celle sur laquelle on clique.
-
-- Restaurer un client ou un véhicule ne restaure pas ses réservations. Une réservation placée dans la corbeille y a été mise par un geste précis et reste dans la corbeille jusqu'à ce que quelqu'un la restaure à son tour. (Une réservation qui n'a jamais été supprimée elle-même n'est pas dans la corbeille : elle redevient simplement visible avec son client.)
-- Restaurer une réservation est refusée tant que son client ou l'une de ses voitures est encore dans la corbeille. Le message dit quoi restaurer d'abord (« restaurez d’abord le client », « … le véhicule » ou « … le client et le véhicule »). Rien n'est modifié et rien n'est écrit dans le journal.
-- La suppression définitive suit la même logique dans l'autre sens : un client ou un véhicule ne peut pas être supprimé définitivement tant que des réservations le référencent (corbeille comprise) ; il faut d'abord purger ces réservations.
-
-Justification : la règle est prévisible (aucun effet de bord caché), elle évite une restauration en chaîne qui ferait réapparaître des réservations que quelqu'un avait volontairement supprimées, et elle empêche d'avoir une réservation visible dont le client ou la voiture reste invisible. Elle est testée de bout en bout dans `tests/trash_routes_test.php` (section « Règle des données liées »).
+…
 
 **Question à trancher et réponse du binôme : faut-il vider la corbeille automatiquement après un certain délai ? Pourquoi ?**
 
-Non, pas de vidage automatique : la suppression définitive reste un geste volontaire de l'administrateur, avec double confirmation.
-
-- Une suppression automatique est irréversible et silencieuse : si le délai est trop court ou si personne ne regarde la corbeille, on perd des données sans l'avoir décidé. La corbeille existe justement pour rattraper une erreur.
-- Les données sont liées : un client ou une voiture ne peut pas être supprimé tant que des réservations le référencent (clés étrangères RESTRICT). Un vidage automatique devrait soit échouer au hasard des liens, soit supprimer en cascade des réservations qui servent de pièces de suivi et d'historique.
-- Le journal d'audit doit pouvoir expliquer ce qui a disparu ; une tâche planifiée sans utilisateur derrière ne rentre pas dans le modèle actuel (chaque action a un acteur).
-- Contre-argument retenu : pour les données personnelles d'un client, on ne doit pas les garder indéfiniment. Réponse du binôme : la corbeille affiche déjà la date de suppression, l'administrateur peut purger à la main ; si le projet grandit, on ajoutera une alerte « éléments dans la corbeille depuis plus de 30 jours » plutôt qu'une suppression automatique.
+…
 
 ---
 
@@ -88,25 +77,14 @@ Non, pas de vidage automatique : la suppression définitive reste un geste volon
 
 **Définitions retenues :**
 
-- Seuil de stock bas (valeur fixe ou propre à chaque produit) : valeur fixe, N = 2, définie par la constante nommée `RecordRepository::LOW_STOCK_THRESHOLD`. Il n'y a pas de quantité en stock : une voiture a un état (`disponible`, `maintenance`, `hors_service`). Il y a alerte quand une catégorie compte **moins de 2** voitures `disponible` (2 exactement n'est pas une alerte). Les voitures supprimées (`supprime_le`) ne comptent pas, et une catégorie qui n'a aucune voiture n'est pas examinée.
-- Critère d'une commande en retard : `return_date` strictement avant aujourd'hui (UTC) **et** statut `en_cours` (la voiture n'est pas rendue). Une réservation terminée, annulée, supprimée, ou dont le client est supprimé, n'est pas comptée ; un retour prévu aujourd'hui n'est pas encore en retard. Le même fragment SQL sert au compteur du tableau de bord et à la liste filtrée `/commandes?retard=1`.
+- Seuil de stock bas (valeur fixe ou propre à chaque produit) : …
+- Critère d'une commande en retard : …
 
 **Requête SQL de l'alerte de stock bas (à coller) :**
 
 ```sql
--- Stock bas : une seule requête, GROUP BY category_id (:threshold = LOW_STOCK_THRESHOLD = 2)
-SELECT p.category_id,
-       cat.name AS category_name,
-       SUM(CASE WHEN p.status = 'disponible' THEN 1 ELSE 0 END) AS available_count
-FROM product p
-JOIN category cat ON cat.id = p.category_id
-WHERE p.supprime_le IS NULL
-GROUP BY p.category_id, cat.name
-HAVING SUM(CASE WHEN p.status = 'disponible' THEN 1 ELSE 0 END) < :threshold
-ORDER BY available_count ASC, cat.name COLLATE NOCASE;
+…
 ```
-
-Lien de chaque alerte : `/produits?status=disponible&category=<category_id>` (la liste des voitures disponibles de la catégorie : son nombre de lignes est le chiffre de l'alerte). Pour les retards : `/commandes?retard=1`.
 
 ---
 
@@ -219,6 +197,15 @@ Une ligne par séance de travail.
 ---
 
 ## Bilan final du projet
+
+### Prompts 7 et 8 — Préférences et reprise des réservations
+
+- Les préférences de langue et de notifications sont stockées dans `user_preference`, liée au compte. La langue est relue depuis la base à la connexion ; la valeur historique de `user.locale` est maintenue pour compatibilité avec le projet.
+- Les textes réutilisables sont regroupés dans `app/lang/fr.php` et `app/lang/en.php` : un fichier par langue rend les traductions simples à compléter et à relire, avec `fr.php` comme langue de repli lorsqu’une clé manque. `app/lang/bootstrap.php` expose `t('clé')`.
+- Le profil valide les valeurs reçues avec CSRF. Les e-mails actuels sont des messages de sécurité (vérification et réinitialisation) et restent envoyés quelle que soit la préférence ; les e-mails non essentiels devront consulter `notifications_enabled` avant envoi.
+- Le formulaire de réservation utilise `fetch`, conserve les champs en cas de coupure et propose « Réessayer ». Le jeton créé côté serveur est unique en base ; un nouvel envoi avec ce jeton retourne la réservation déjà créée.
+- Vérification manuelle hors ligne : DevTools > Network > Offline, soumettre une réservation, repasser en ligne et cliquer « Réessayer » ; confirmer qu’une seule réservation apparaît.
+- Tests automatisés : préférences sauvegardées, rechargées après reconnexion, valeur invalide refusée et clé idempotente empêchant une seconde réservation.
 
 **Points réussis :** …
 

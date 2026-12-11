@@ -1,5 +1,12 @@
 PRAGMA foreign_keys = ON;
 
+CREATE TABLE IF NOT EXISTS user_preference (
+    user_id INTEGER PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+    locale TEXT NOT NULL DEFAULT 'fr' CHECK (locale IN ('fr', 'en')),
+    notifications_enabled INTEGER NOT NULL DEFAULT 1
+        CHECK (typeof(notifications_enabled) = 'integer' AND notifications_enabled IN (0, 1))
+);
+
 CREATE TABLE IF NOT EXISTS "user" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     display_name TEXT NOT NULL,
@@ -105,6 +112,7 @@ INSERT OR IGNORE INTO category (name) VALUES
 CREATE TABLE IF NOT EXISTS "order" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     reference TEXT NOT NULL UNIQUE,
+    idempotency_key TEXT UNIQUE,
     customer_id INTEGER NOT NULL,
     status TEXT NOT NULL DEFAULT 'en_attente'
         CHECK (status IN ('en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee')),

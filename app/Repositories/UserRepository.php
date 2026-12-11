@@ -24,10 +24,13 @@ final class UserRepository
     public function findByEmail(string $email): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT id, display_name, email, password_hash, role, is_active,
-                    must_change_password, session_version, locale, email_verified_at
-             FROM "user"
-             WHERE email = :email
+            'SELECT u.id, u.display_name, u.email, u.password_hash, u.role, u.is_active,
+                    u.must_change_password, u.session_version,
+                    COALESCE(p.locale, u.locale, \'fr\') AS locale,
+                    COALESCE(p.notifications_enabled, 1) AS notifications_enabled,
+                    u.email_verified_at
+             FROM "user" AS u LEFT JOIN user_preference AS p ON p.user_id = u.id
+             WHERE u.email = :email
              LIMIT 1'
         );
         $statement->execute([':email' => $email]);
@@ -39,10 +42,13 @@ final class UserRepository
     public function findById(int $id): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT id, display_name, email, role, is_active,
-                    must_change_password, session_version, locale, pending_email, created_at, email_verified_at
-             FROM "user"
-             WHERE id = :id
+            'SELECT u.id, u.display_name, u.email, u.role, u.is_active,
+                    u.must_change_password, u.session_version,
+                    COALESCE(p.locale, u.locale, \'fr\') AS locale,
+                    COALESCE(p.notifications_enabled, 1) AS notifications_enabled,
+                    u.pending_email, u.created_at, u.email_verified_at
+             FROM "user" AS u LEFT JOIN user_preference AS p ON p.user_id = u.id
+             WHERE u.id = :id
              LIMIT 1'
         );
         $statement->execute([':id' => $id]);
@@ -101,6 +107,8 @@ final class UserRepository
                 ':email' => $email,
                 ':user_id' => $userId,
             ]);
+            $preference = $this->pdo->prepare("INSERT OR IGNORE INTO user_preference (user_id, locale, notifications_enabled) VALUES (:id, 'fr', 1)");
+            $preference->execute([':id' => $userId]);
             $this->audit->record($userId, 'user', $userId, 'created');
             $this->audit->record($userId, 'customer', (int) $this->pdo->lastInsertId(), 'created');
 
@@ -268,9 +276,9 @@ final class UserRepository
         });
     }
 
-    public function updateProfile(int $id, string $displayName, string $locale): bool
+    public function updateProfile(int $id, string $displayName, string $locale, int $notificationsEnabled): bool
     {
-        return $this->inTransaction(function () use ($id, $displayName, $locale): bool {
+        return $this->inTransaction(function () use ($id, $displayName, $locale, $notificationsEnabled): bool {
             $statement = $this->pdo->prepare(
                 'UPDATE "user"
                  SET display_name = :display_name, locale = :locale
@@ -284,6 +292,13 @@ final class UserRepository
             if ($statement->rowCount() !== 1) {
                 return false;
             }
+            $preference = $this->pdo->prepare(
+                'INSERT INTO user_preference (user_id, locale, notifications_enabled)
+                 VALUES (:id, :locale, :enabled)
+                 ON CONFLICT(user_id) DO UPDATE SET locale = excluded.locale,
+                     notifications_enabled = excluded.notifications_enabled'
+            );
+            $preference->execute([':id' => $id, ':locale' => $locale, ':enabled' => $notificationsEnabled]);
             $this->audit->record($id, 'user', $id, 'updated');
 
             return true;

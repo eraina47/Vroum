@@ -8,7 +8,7 @@ $paginationUrl = static function (int $targetPage) use ($catalogPath, $queryPara
 ?>
 <section class="hero">
     <h1><?= \Vroum\Support\View::escape($title ?? 'Catalogue des voitures') ?></h1>
-    <p class="lead">Trouvez la voiture idéale, comparez les prix par jour et réservez en quelques clics.</p>
+    <p class="lead"><?= \Vroum\Support\View::escape(t('catalog.lead')) ?></p>
 </section>
 
 <?php if (!empty($isHome)): ?>
@@ -91,7 +91,7 @@ $paginationUrl = static function (int $targetPage) use ($catalogPath, $queryPara
                 </div>
             </div>
             <div class="col-12 col-lg-3 d-flex flex-column flex-sm-row align-items-stretch align-items-lg-end gap-2">
-                <button class="btn btn-primary" type="submit" data-loading="Recherche en cours…">Rechercher</button>
+                <button class="btn btn-primary" type="submit" data-loading="Recherche en cours…"><?= \Vroum\Support\View::escape(t('catalog.search')) ?></button>
                 <a class="btn btn-secondary" href="/accueil">Réinitialiser</a>
             </div>
         </div>
@@ -197,7 +197,7 @@ $paginationUrl = static function (int $targetPage) use ($catalogPath, $queryPara
                         ?>
                         <a class="btn btn-secondary"
                            href="/voitures/<?= (int) $product['id'] ?>?<?= \Vroum\Support\View::escape(http_build_query($detailParams)) ?>">
-                            <?= !empty($canReserve) ? 'Voir / Réserver' : 'Voir' ?>
+                            <?= \Vroum\Support\View::escape(t(!empty($canReserve) ? 'catalog.view_book' : 'catalog.view')) ?>
                         </a>
                     </div>
                 </article>

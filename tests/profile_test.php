@@ -53,6 +53,7 @@ $service = new ProfileService($users, $mailer, 'http://127.0.0.1:8000');
 if ($service->updatePersonalInformation($userId, [
     'display_name' => 'Nouveau nom',
     'locale' => 'en',
+    'notifications_enabled' => '0',
 ]) !== 'updated') {
     throw new RuntimeException('La mise à jour des informations personnelles a échoué.');
 }
@@ -61,11 +62,18 @@ if (
     $profile === null
     || $profile['display_name'] !== 'Nouveau nom'
     || $profile['locale'] !== 'en'
+    || (int) $profile['notifications_enabled'] !== 0
     || $profile['role'] !== 'administrateur'
     || array_key_exists('password_hash', $profile)
     || array_key_exists('email_change_token_hash', $profile)
 ) {
     throw new RuntimeException('Le profil enregistré ou ses champs exposés sont incorrects.');
+}
+
+if ($service->updatePersonalInformation($userId, [
+    'display_name' => 'Nom invalide', 'locale' => 'fr', 'notifications_enabled' => 'yes',
+]) !== 'invalid_fields') {
+    throw new RuntimeException('Une valeur de notification invalide a été acceptée.');
 }
 
 if ($service->updatePersonalInformation($userId, [
@@ -159,8 +167,17 @@ if ($profile === null || $profile['pending_email'] !== null) {
 Session::start();
 Session::authenticate($userId, (int) $profile['session_version']);
 Session::logout();
+Session::start();
+$authAfterLogout = new AuthService($users, new LoginRateLimiter($pdo));
+if (!$authAfterLogout->login('new.address@example.test', 'strong-password', '127.0.0.1')) {
+    throw new RuntimeException('La connexion après déconnexion a échoué.');
+}
+$userAfterNewLogin = $users->findByEmail('new.address@example.test');
+if ($userAfterNewLogin === null || $userAfterNewLogin['locale'] !== 'en' || (int) $userAfterNewLogin['notifications_enabled'] !== 0) {
+    throw new RuntimeException('Les préférences ne sont pas rechargées depuis la base après une nouvelle session.');
+}
 $profileAfterLogout = $users->findById($userId);
-if ($profileAfterLogout === null || $profileAfterLogout['locale'] !== 'en') {
+if ($profileAfterLogout === null || $profileAfterLogout['locale'] !== 'en' || (int) $profileAfterLogout['notifications_enabled'] !== 0) {
     throw new RuntimeException('La préférence de langue n’a pas survécu à la déconnexion.');
 }
 

@@ -21,10 +21,11 @@ final class ProfileService
     public function updatePersonalInformation(int $userId, array $fields): string
     {
         if (
-            array_diff(array_keys($fields), ['display_name', 'locale']) !== []
+            array_diff(array_keys($fields), ['display_name', 'locale', 'notifications_enabled']) !== []
             || !isset($fields['display_name'], $fields['locale'])
             || !is_string($fields['display_name'])
             || !is_string($fields['locale'])
+            || (isset($fields['notifications_enabled']) && !in_array($fields['notifications_enabled'], ['0', '1', 0, 1], true))
         ) {
             return 'invalid_fields';
         }
@@ -35,7 +36,8 @@ final class ProfileService
             return 'invalid_fields';
         }
 
-        return $this->users->updateProfile($userId, $displayName, $locale)
+        $notificationsEnabled = (int) ($fields['notifications_enabled'] ?? 0);
+        return $this->users->updateProfile($userId, $displayName, $locale, $notificationsEnabled)
             ? 'updated'
             : 'account_missing';
     }

@@ -41,7 +41,12 @@ $fieldError = static fn (string $name): ?string => is_string($fieldErrors[$name]
                 <?php if ($fieldError('locale') !== null): ?><div class="invalid-feedback d-block" id="locale_error" role="alert"><?= \Vroum\Support\View::escape($fieldError('locale')) ?></div><?php endif; ?>
                 <div class="form-text">Cette préférence est enregistrée sur votre compte et conservée après déconnexion.</div>
             </div>
-            <button class="btn btn-primary" type="submit" data-loading="Enregistrement du profil en cours…">Enregistrer le profil</button>
+            <div class="form-check mb-3">
+                <input type="hidden" name="notifications_enabled" value="0">
+                <input class="form-check-input" type="checkbox" id="notifications_enabled" name="notifications_enabled" value="1" <?= (int) ($formValues['notifications_enabled'] ?? $user['notifications_enabled'] ?? 1) === 1 ? 'checked' : '' ?>>
+                <label class="form-check-label" for="notifications_enabled">Recevoir les notifications par e-mail (hors sécurité)</label>
+            </div>
+            <button class="btn btn-primary" type="submit" data-loading="Enregistrement du profil en cours…"><?= \Vroum\Support\View::escape(t('profile.save')) ?></button>
         </form>
 
         <hr>
