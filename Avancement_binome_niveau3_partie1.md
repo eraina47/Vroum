@@ -94,7 +94,7 @@ Pas encore de règle, car la vérification à l'inscription n'est pas faite. Pou
 | Connexions échouées enregistrées | [ ] | … | … |
 | Suppressions (logiques et définitives) enregistrées | [ ] | … | Seule la suppression définitive (purge) est enregistrée |
 | Changements de rôle enregistrés | [ ] | … | … |
-| Écran `/admin/journal` réservé à l'administrateur | [ ] | … | … |
+| Ecran `/admin/journal` reserve a l'administrateur | [ ] | ... | Verification par le test de routes a relancer. |
 | Liste paginée avec filtre par action, utilisateur et date | [ ] | … | … |
 | Aucune donnée sensible écrite dans le journal (mots de passe, jetons) | [x] | 2026-12-09 | 4251 |
 
@@ -134,14 +134,14 @@ Problème à régler : le formulaire de modification d'une réservation accepte 
 
 | Test | Résultat attendu | Résultat constaté |
 |---|---|---|
-| Jeton de réinitialisation expiré | Refusé avec un message clair | Test écrit dans `tests/password_reset_test.php`. La page répond « Ce lien a expiré » (code 410). À relancer avec `composer test:password-reset` et à noter ici. |
-| Jeton de réinitialisation déjà utilisé | Refusé | Même test : le deuxième essai donne `invalid_token` et le jeton est effacé. À relancer. |
-| Demande de réinitialisation pour une adresse inconnue | Même message que pour une adresse connue | Même test : la réponse est `request_processed` dans les deux cas. À relancer. |
-| Plusieurs demandes rapprochées | Limite appliquée | Même test : après 5 demandes pour le même compte et la même IP, on est bloqué 15 minutes. La réponse reste la même. À relancer. |
-| Accès au journal avec un compte non administrateur | Refus (403) | Pas possible à tester : la page `/admin/journal` n'existe pas encore. |
-| Changement de statut non autorisé par un utilisateur | Refus | Test écrit dans `tests/orders_products_edit_routes_test.php` : un client qui appelle la décision ou « terminer » reçoit 403. À relancer avec les tests des commandes. |
+| Jeton de reinitialisation expire | Refuse avec un message clair | PASS: tests/password_reset_test.php (code 0); jeton expire refuse (410). |
+| Jeton de reinitialisation deja utilise | Refuse | PASS: tests/password_reset_test.php (code 0); seconde utilisation refusee. |
+| Demande de reinitialisation pour une adresse inconnue | Meme message que pour une adresse connue | PASS: tests/password_reset_test.php (code 0); reponse neutre pour les deux cas. |
+| Plusieurs demandes rapprochees | Limite appliquee | PASS: tests/password_reset_test.php (code 0); blocage apres 5 demandes pendant 15 minutes. |
+| Acces au journal avec un compte non administrateur | Refus (403) | NON EXECUTE: audit_log_routes_test.php echoue au demarrage de session; C:\xampp\tmp est inaccessible (Permission denied), donc le code HTTP n'a pas ete constate. |
+| Changement de statut non autorise par un utilisateur | Refus | NON EXECUTE: orders_products_edit_routes_test.php echoue a la premiere requete anonyme avant le scenario. |
 
-**Autres tests réalisés :** `tests/admin_users_routes_test.php` (un gestionnaire reçoit 403 sur les pages admin, un admin ne peut pas se retirer son propre rôle), `tests/auth_test.php`, `tests/profile_routes_test.php` (changement d'e-mail). Je n'ai pas pu relancer les tests pour ce suivi : il faut les relancer sur notre machine et noter les résultats.
+**Execution complete de tests/ (2026-12-11):** 13 fichiers passent sur 23; 10 echouent. Causes constatees: sessions PHP (C:\xampp\tmp inaccessible), assertions catalogue/navigation/e-mail, et routes clients/edition/corbeille qui echouent avant les scenarios. dashboard_test.php est retire car dashboard_routes_test.php couvre les periodes, roles et indicateurs via HTTP.
 
 ---
 
@@ -180,7 +180,7 @@ Une ligne par séance de travail.
 | Date | Durée | Réalisé | Reste à faire | Blocages |
 |---|---|---|---|---|
 | 2026-12-08 | Non notée | Mot de passe oublié (page, jeton haché, expiration, limite), message identique | Tester avec un vrai serveur SMTP | SMTP pas configuré |
-| 2026-12-09 | Non notée | Changement d'adresse e-mail avec lien, table `audit_log`, purge enregistrée, gestion des comptes | Vérification e-mail à l'inscription, journal complet et écran `/admin/journal`, historique des statuts | Rien de noté |
+| 2026-12-09 | Non notee | Changement d'adresse e-mail avec lien, table `audit_log`, purge enregistree, gestion des comptes | Verification e-mail a l'inscription, journal complet et ecran `/admin/journal`, historique des statuts | Rien de note |
 
 ---
 

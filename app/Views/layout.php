@@ -108,16 +108,7 @@ $can = static fn (string $permission): bool => \Vroum\Support\Permissions::allow
 </header>
 
 <main class="container py-4" id="contenu" tabindex="-1">
-    <?php if ($isAuthenticated && empty($currentUser['email_verified_at'])): ?>
-        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3" role="status">
-            <span>Vérifiez votre adresse e-mail pour pouvoir créer une réservation.</span>
-            <form method="post" action="/renvoyer-verification" class="d-flex gap-2">
-                <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                <input type="hidden" name="email" value="<?= \Vroum\Support\View::escape($currentUser['email'] ?? '') ?>">
-                <button class="btn btn-sm btn-secondary" type="submit" data-loading="Envoi de l’e-mail en cours…">Renvoyer</button>
-            </form>
-        </div>
-    <?php endif; ?>
+    <?php require __DIR__ . '/partials/breadcrumb.php'; ?>
     <?php if (is_array($flash ?? null)): ?>
         <div class="alert alert-<?= $flash['type'] === 'error' ? 'danger' : \Vroum\Support\View::escape($flash['type']) ?>"
              role="status">

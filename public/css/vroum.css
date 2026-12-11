@@ -402,6 +402,13 @@ dl.row dd { font-weight: 600; }
 .site-footer { text-align: center; color: var(--v-muted); font-size: .85rem; padding: 2rem 1rem 2.2rem; }
 .site-footer strong { color: var(--v-accent-text); }
 
+.v-breadcrumb { margin: 0 0 1.25rem; color: var(--v-muted); font-size: .9rem; }
+.v-breadcrumb ol { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.v-breadcrumb li + li::before { content: ">"; margin-right: .5rem; color: var(--v-line-strong); }
+.v-breadcrumb a { color: var(--v-primary-text); text-decoration: none; }
+.v-breadcrumb a:hover { text-decoration: underline; }
+.v-breadcrumb [aria-current="page"] { color: var(--v-ink); font-weight: 600; }
+
 /* ==========================================================================
    Responsive : tablette et téléphone
    Points de rupture Bootstrap : 992px (lg), 768px (md), 576px (sm).

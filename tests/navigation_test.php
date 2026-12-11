@@ -69,6 +69,27 @@ try {
     echo "\nListes vides : une consigne, jamais un simple « vide »\n";
     $page = static fn (Browser $who, string $path): string => $who->request('GET', $path)['body'];
 
+    $assertBreadcrumb = static function (string $body, string $lastLabel, string $context): void {
+        check(
+            preg_match('/<nav class="v-breadcrumb" aria-label="Fil d\'Ariane">(.*?)<\/nav>/s', $body, $nav) === 1,
+            $context . ' : fil d’Ariane present et nomme pour les technologies d’assistance'
+        );
+        if (!isset($nav[1])) {
+            return;
+        }
+        preg_match_all('/<li([^>]*)>(.*?)<\/li>/s', $nav[1], $items, PREG_SET_ORDER);
+        check(count($items) >= 2, $context . ' : au moins deux niveaux');
+        foreach ($items as $index => $item) {
+            $isLast = $index === count($items) - 1;
+            check(
+                $isLast ? !str_contains($item[2], '<a ') : str_contains($item[2], '<a '),
+                $context . ($isLast ? ' : dernier niveau non cliquable' : ' : niveau parent cliquable')
+            );
+        }
+        $lastText = trim(html_entity_decode(strip_tags((string) ($items[count($items) - 1][2] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        check($lastText === $lastLabel, $context . ' : dernier niveau « ' . $lastLabel . ' »');
+    };
+
     $body = $page($client, '/commandes');
     check(str_contains($body, 'Aucune réservation.') && str_contains($body, 'Parcourez les voitures') && str_contains($body, 'href="/accueil"'),
         'client, /commandes : « Aucune réservation. Parcourez les voitures » + lien vers le catalogue');
@@ -90,7 +111,7 @@ try {
     $body = $page($manager, '/corbeille');
     check(str_contains($body, 'La corbeille est vide') && str_contains($body, 'pourront être restaurés'), 'corbeille vide : consigne');
     $body = $page($manager, '/dashboard');
-    check(str_contains($body, 'Choisissez une période plus large'), 'tableau de bord sans chiffre d’affaires : consigne');
+    check(str_contains($body, 'Aucun chiffre d’affaires sur cette période.'), 'tableau de bord sans chiffre d’affaires : consigne');
     $body = $page($anonymous, '/catalogue');
     check(str_contains($body, 'Aucune voiture n’est proposée pour le moment'), 'catalogue public vide : consigne');
     $body = $page($client, '/accueil?q=zzzz');
@@ -141,6 +162,17 @@ try {
         'transmission' => 'manuelle', 'fuel' => 'essence', 'doors' => '5', 'luggage' => '2', 'air_conditioning' => '1',
         'price_per_day' => '5000', 'deposit_amount' => '30000', 'status' => 'disponible', 'plate_number' => 'NV-001-AA', 'description' => '',
     ], $managerUser);
+    $assertBreadcrumb($page($manager, '/produits/' . $carId), 'Toyota Yaris', 'fiche véhicule');
+    $assertBreadcrumb($page($client, '/voitures/' . $carId), 'Toyota Yaris', 'détail public du véhicule');
+    $assertBreadcrumb($page($anonymous, '/login'), 'Connexion', 'formulaire de connexion');
+    $assertBreadcrumb($page($anonymous, '/register'), 'Créer un compte', 'formulaire d’inscription');
+    $assertBreadcrumb($page($anonymous, '/forgot-password'), 'Mot de passe oublié', 'formulaire de récupération du mot de passe');
+    $assertBreadcrumb($page($manager, '/produits/new'), 'Créer un véhicule', 'formulaire véhicule');
+    $assertBreadcrumb($page($manager, '/clients/new'), 'Créer un client', 'formulaire client');
+    $assertBreadcrumb($page($client, '/commandes/nouveau'), 'Créer une réservation', 'formulaire réservation');
+    $assertBreadcrumb($page($client, '/profil'), 'Mon compte', 'formulaire profil');
+    $assertBreadcrumb($page($client, '/profil/mot-de-passe'), 'Changer le mot de passe', 'formulaire mot de passe');
+    $assertBreadcrumb($page($admin, '/admin/utilisateurs'), 'Gestion des comptes', 'formulaires comptes admin');
     $pdo->exec("INSERT INTO customer (name, email, user_id) SELECT display_name, email, id FROM \"user\" WHERE email = 'client@test.example'");
 
     $assertPostRedirect = static function (Browser $who, string $path, array $data, string $expectedLocation, string $label): ?string {
@@ -160,6 +192,7 @@ try {
     preg_match('#/clients/(\d+)#', (string) $location, $m);
     $betaId = (int) ($m[1] ?? 0);
     check($betaId > 0, 'le client créé a un identifiant');
+    $assertBreadcrumb($page($manager, '/clients/' . $betaId), 'Client Beta', 'fiche client');
     $assertPostRedirect($manager, '/clients/' . $betaId . '/delete', ['_csrf' => $token], '/clients', 'suppression d’un client');
     $assertPostRedirect($manager, '/clients/' . $betaId . '/restore', ['_csrf' => $token], '/corbeille', 'restauration d’un client');
     $assertPostRedirect($manager, '/profil', ['_csrf' => $token, 'display_name' => 'Gestionnaire Test', 'locale' => 'fr'], '/profil', 'mise à jour du profil');
@@ -245,7 +278,9 @@ try {
 
 // 7. Erreur 500 dès le démarrage (base impossible à ouvrir) -----------------------------------
 echo "\nErreur 500 au démarrage\n";
-[$badServer, $badUrl] = start_test_server($root, sys_get_temp_dir() . '/dossier-inexistant-vroum/vroum.sqlite');
+$unwritableDatabasePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'vroum_test_server.log'
+    . DIRECTORY_SEPARATOR . 'not-a-database.sqlite';
+[$badServer, $badUrl] = start_test_server($root, $unwritableDatabasePath);
 try {
     $bootFailure = (new Browser($badUrl))->request('GET', '/catalogue');
     check($bootFailure['status'] === 500 && str_contains($bootFailure['body'], 'Une erreur est survenue'), '500 au démarrage : statut et message générique');

@@ -1,3 +1,11 @@
+<?php
+$roleErrorId = null;
+$requestPath = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ?: '';
+if (isset($error) && preg_match('#^/admin/utilisateurs/(\d+)/role$#', $requestPath, $match) === 1) {
+    $roleErrorId = (int) $match[1];
+}
+$submittedRole = is_string($_POST['role'] ?? null) ? $_POST['role'] : null;
+?>
 <section class="card shadow-sm">
     <div class="card-body p-4">
         <h1 class="h3 mb-4">Gestion des comptes</h1>
@@ -40,14 +48,20 @@
                                 <label class="visually-hidden" for="role-<?= (int) $account['id'] ?>">
                                     Rôle de <?= \Vroum\Support\View::escape($account['display_name']) ?>
                                 </label>
-                                <select class="form-select" id="role-<?= (int) $account['id'] ?>" name="role">
+                                <?php $roleValue = (int) $account['id'] === $roleErrorId && $submittedRole !== null ? $submittedRole : $account['role']; ?>
+                                <select class="form-select<?= (int) $account['id'] === $roleErrorId ? ' is-invalid' : '' ?>" id="role-<?= (int) $account['id'] ?>" name="role"
+                                        <?= (int) $account['id'] === $roleErrorId ? 'aria-invalid="true" aria-describedby="role_error_' . (int) $account['id'] . '"' : '' ?>>
+                                    <?php if (!in_array($roleValue, $roles, true)): ?>
+                                        <option value="<?= \Vroum\Support\View::escape($roleValue) ?>" selected><?= \Vroum\Support\View::escape($roleValue) ?> (invalide)</option>
+                                    <?php endif; ?>
                                     <?php foreach ($roles as $role): ?>
                                         <option value="<?= \Vroum\Support\View::escape($role) ?>"
-                                            <?= $account['role'] === $role ? 'selected' : '' ?>>
+                                            <?= $roleValue === $role ? 'selected' : '' ?>>
                                             <?= \Vroum\Support\View::escape($role) ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
+                                <?php if ((int) $account['id'] === $roleErrorId): ?><div class="invalid-feedback d-block" id="role_error_<?= (int) $account['id'] ?>" role="alert"><?= \Vroum\Support\View::escape($error) ?></div><?php endif; ?>
                                 <button class="btn btn-sm btn-secondary mt-2" type="submit" data-loading="Modification du rôle en cours…">Modifier le rôle</button>
                             </form>
                         </td>

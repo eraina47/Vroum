@@ -41,23 +41,27 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                 <div class="col-md-6">
                     <label class="form-label" for="name">Nom du client</label>
-                    <input class="form-control" id="name" name="name" maxlength="120" required
+                    <input class="form-control<?= $invalid('name') ?>" id="name" name="name" maxlength="120" required<?= $aria('name') ?>
                            value="<?= \Vroum\Support\View::escape($values['name'] ?? '') ?>">
+                    <?php $fieldFeedback('name'); ?>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="email">E-mail</label>
-                    <input class="form-control" id="email" name="email" type="email" maxlength="254"
+                    <input class="form-control<?= $invalid('email') ?>" id="email" name="email" type="email" maxlength="254"<?= $aria('email') ?>
                            value="<?= \Vroum\Support\View::escape($values['email'] ?? '') ?>">
+                    <?php $fieldFeedback('email'); ?>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="phone">Téléphone</label>
-                    <input class="form-control" id="phone" name="phone" maxlength="40"
+                    <input class="form-control<?= $invalid('phone') ?>" id="phone" name="phone" maxlength="40"<?= $aria('phone') ?>
                            value="<?= \Vroum\Support\View::escape($values['phone'] ?? '') ?>">
+                    <?php $fieldFeedback('phone'); ?>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="address">Adresse</label>
-                    <input class="form-control" id="address" name="address" maxlength="500"
+                    <input class="form-control<?= $invalid('address') ?>" id="address" name="address" maxlength="500"<?= $aria('address') ?>
                            value="<?= \Vroum\Support\View::escape($values['address'] ?? '') ?>">
+                    <?php $fieldFeedback('address'); ?>
                 </div>
                 <div class="col-12"><button class="btn btn-primary" type="submit" data-loading="Enregistrement en cours…">Enregistrer</button>
                     <a class="btn btn-secondary" href="/clients">Annuler</a></div>

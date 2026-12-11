@@ -43,8 +43,7 @@ Les écrans de gestion sont :
 ## Ce qui n'est pas encore fait (niveau 3, partie 1)
 
 - La vérification de l'adresse e-mail quand on s'inscrit (aujourd'hui, seul le changement d'adresse est vérifié).
-- Le journal des actions : la table `audit_log` existe et la suppression définitive y est écrite. Il manque les connexions ratées, les suppressions logiques et les changements de rôle. L'écran `/admin/journal` n'existe pas encore.
-- L'historique des changements de statut d'une réservation. Les transitions ne sont pas encore contrôlées dans le formulaire de modification.
+- Le journal des actions : la table `audit_log` et l'ecran `/admin/journal` existent. Il reste a journaliser les connexions echouees, les suppressions logiques et les changements de role.
 - Les maquettes, la note de recherche et le fil d'Ariane.
 
 ## Ce qu'il faut avoir installé

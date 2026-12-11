@@ -21,6 +21,7 @@ final class View
             'currentUser' => $_SESSION['current_user'] ?? null,
             'flash' => FlashMessage::consume(),
         ];
+        $data['breadcrumbs'] ??= self::breadcrumbs($template, $data);
         if (
             is_array($data['flash'])
             && $data['flash']['type'] === 'error'
@@ -45,6 +46,74 @@ final class View
     public static function escape(mixed $value): string
     {
         return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /** @return list<array{label:string,url?:string}> */
+    private static function breadcrumbs(string $template, array $data): array
+    {
+        $currentUser = $data['currentUser'] ?? $_SESSION['current_user'] ?? null;
+        $homeUrl = is_array($currentUser) && ($currentUser['role'] ?? null) !== 'visiteur'
+            ? '/accueil'
+            : '/catalogue';
+        $home = ['label' => 'Accueil', 'url' => $homeUrl];
+        $entity = $data['entity'] ?? null;
+        $entityLabels = [
+            'customers' => ['Client', 'Clients', '/clients'],
+            'products' => ['Voiture', 'Voitures', '/produits'],
+            'orders' => ['Réservation', 'Réservations', '/commandes'],
+        ];
+        if (isset($entityLabels[$entity])) {
+            [$singular, $plural, $listUrl] = $entityLabels[$entity];
+            $isDetail = $template === 'records/show';
+            $label = $singular;
+            if ($isDetail && is_array($data['record'] ?? null)) {
+                $record = $data['record'];
+                $label = match ($entity) {
+                    'customers' => (string) ($record['name'] ?? $singular),
+                    'products' => trim((string) ($record['brand'] ?? '') . ' ' . (string) ($record['model'] ?? '')),
+                    default => $singular . ' ' . (string) ($record['reference'] ?? ''),
+                };
+            } elseif ($template === 'records/form') {
+                $label = (string) ($data['title'] ?? $singular);
+            } elseif ($template === 'records/vehicle_detail' && is_array($data['vehicle'] ?? null)) {
+                $vehicle = $data['vehicle'];
+                $label = trim((string) ($vehicle['brand'] ?? '') . ' ' . (string) ($vehicle['model'] ?? ''));
+                $listUrl = '/catalogue';
+                $plural = 'Voitures';
+            }
+
+            return [$home, ['label' => $plural, 'url' => $listUrl], ['label' => $label]];
+        }
+
+        $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ?: '';
+        if ($template === 'records/vehicle_detail') {
+            $vehicle = $data['vehicle'] ?? [];
+            $catalogUrl = $homeUrl === '/accueil' ? '/accueil' : '/catalogue';
+            return [
+                ['label' => 'Accueil', 'url' => $catalogUrl],
+                ['label' => 'Voitures', 'url' => $catalogUrl],
+                ['label' => trim((string) ($vehicle['brand'] ?? '') . ' ' . (string) ($vehicle['model'] ?? ''))],
+            ];
+        }
+
+        $section = match (true) {
+            str_starts_with($path, '/profil') => ['Mon compte', '/profil'],
+            str_starts_with($path, '/admin') => ['Administration', '/admin/utilisateurs'],
+            str_starts_with($path, '/forgot-password'), str_starts_with($path, '/reset-password') => ['Mot de passe', '/forgot-password'],
+            str_starts_with($path, '/register') => ['Créer un compte', '/register'],
+            str_starts_with($path, '/login') => ['Connexion', '/login'],
+            str_starts_with($path, '/verifier-email') => ['Vérification e-mail', '/login'],
+            str_starts_with($path, '/commandes') => ['Réservations', '/commandes'],
+            str_starts_with($path, '/clients') => ['Clients', '/clients'],
+            str_starts_with($path, '/produits') => ['Véhicules', '/produits'],
+            default => [null, null],
+        };
+        if ($section[0] !== null) {
+            $last = (string) ($data['title'] ?? $section[0]);
+            return [$home, ['label' => $section[0], 'url' => $section[1]], ['label' => $last]];
+        }
+
+        return [];
     }
 
     public static function productImage(array $product): string

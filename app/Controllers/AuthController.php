@@ -52,11 +52,12 @@ final class AuthController
             || !$this->auth->register($name, $email, $password)
         ) {
             \Flight::response()->status(422);
-            FlashMessage::set('error', 'Impossible de créer le compte. Vérifiez les informations saisies.');
             View::render('auth/register', [
                 'title' => 'Créer un compte',
                 'displayName' => $name,
                 'email' => $email,
+                'error' => 'Impossible de créer le compte. Corrigez les champs signalés.',
+                'fieldErrors' => $this->registrationFieldErrors($name, $email, $password, $confirmation),
             ]);
             return;
         }
@@ -140,6 +141,12 @@ final class AuthController
             'title' => 'Mot de passe oublié',
             'error' => $messages[$result] ?? 'La modification du mot de passe a échoué.',
             'email' => $email,
+            'fieldErrors' => match ($result) {
+                'invalid_email', 'unknown_account' => ['email' => $messages[$result]],
+                'password_mismatch' => ['password_confirmation' => $messages[$result]],
+                'invalid_password' => ['new_password' => $messages[$result]],
+                default => [],
+            },
         ]);
     }
 
@@ -163,10 +170,14 @@ final class AuthController
 
         if (!$this->auth->login($email, $password, $ipAddress)) {
             \Flight::response()->status(401);
-            FlashMessage::set('error', 'Identifiants incorrects.');
             View::render('auth/login', [
                 'title' => 'Connexion',
                 'email' => $email,
+                'error' => 'Identifiants incorrects.',
+                'fieldErrors' => [
+                    'email' => 'Vérifiez l’adresse e-mail et le mot de passe.',
+                    'password' => 'Vérifiez l’adresse e-mail et le mot de passe.',
+                ],
             ]);
             return;
         }
@@ -276,7 +287,12 @@ final class AuthController
             ];
             $this->renderAccount(
                 $messages[$result] ?? 'La demande de changement d’adresse a échoué.',
-                ['email' => $fields['email']]
+                ['email' => $fields['email']],
+                match ($result) {
+                    'invalid_email', 'same_email', 'email_unavailable' => ['email' => $messages[$result]],
+                    'current_password_invalid' => ['current_password' => $messages[$result]],
+                    default => [],
+                }
             );
             return;
         }
@@ -406,16 +422,30 @@ final class AuthController
         }
 
         $newPassword = $this->postString('new_password');
-        if (
-            $newPassword !== $this->postString('password_confirmation')
-            || !$this->auth->changePassword(
+        if ($newPassword !== $this->postString('password_confirmation')) {
+            \Flight::response()->status(422);
+            $this->renderPasswordChange('Les deux nouveaux mots de passe ne correspondent pas.', [
+                'password_confirmation' => 'Les deux nouveaux mots de passe ne correspondent pas.',
+            ]);
+            return;
+        }
+        if (!AuthService::isValidPassword($newPassword)) {
+            \Flight::response()->status(422);
+            $this->renderPasswordChange('Le nouveau mot de passe doit contenir entre 12 et 128 caractÃ¨res.', [
+                'new_password' => 'Le nouveau mot de passe doit contenir entre 12 et 128 caractÃ¨res.',
+            ]);
+            return;
+        }
+        if (!$this->auth->changePassword(
                 (int) $user['id'],
                 $this->postString('current_password'),
                 $newPassword
-            )
-        ) {
+            )) {
             \Flight::response()->status(422);
-            $this->renderPasswordChange('Mot de passe actuel incorrect ou nouveau mot de passe invalide.');
+            $message = 'Mot de passe actuel incorrect ou nouveau mot de passe invalide.';
+            $this->renderPasswordChange($message, [
+                'current_password' => $message,
+            ]);
             return;
         }
 
@@ -519,17 +549,18 @@ final class AuthController
         ]);
     }
 
-    private function renderPasswordChange(string $error): void
+    private function renderPasswordChange(string $error, array $fieldErrors = []): void
     {
         FlashMessage::set('error', $error);
         View::render('auth/change_password', [
             'title' => 'Changer le mot de passe',
             'user' => $_SESSION['current_user'],
             'forced' => (int) $_SESSION['current_user']['must_change_password'] === 1,
+            'fieldErrors' => $fieldErrors,
         ]);
     }
 
-    private function renderAccount(string $error, array $formValues = []): void
+    private function renderAccount(string $error, array $formValues = [], array $fieldErrors = []): void
     {
         $userId = (int) ($_SESSION['current_user']['id'] ?? 0);
         $user = $this->users->findById($userId);
@@ -540,10 +571,17 @@ final class AuthController
         }
 
         FlashMessage::set('error', $error);
+        if ($fieldErrors === [] && (isset($formValues['display_name']) || isset($formValues['locale']))) {
+            $fieldErrors = [
+                'display_name' => 'VÃ©rifiez le nom saisi.',
+                'locale' => 'Choisissez une langue valide.',
+            ];
+        }
         View::render('auth/account', [
             'title' => 'Mon compte',
             'user' => $user,
             'formValues' => $formValues,
+            'fieldErrors' => $fieldErrors,
         ]);
     }
 
@@ -566,12 +604,40 @@ final class AuthController
             'users' => $this->users->listForAdministration(),
             'roles' => ['visiteur', 'utilisateur', 'gestionnaire', 'administrateur'],
             'user' => $_SESSION['current_user'],
+            'error' => $error,
         ]);
     }
 
     private function validateCsrf(): bool
     {
         return Csrf::isValid($_POST['_csrf'] ?? null);
+    }
+
+    private function registrationFieldErrors(string $name, string $email, string $password, string $confirmation): array
+    {
+        $errors = [];
+        $name = trim($name);
+        if ($name === '' || strlen($name) > 100) {
+            $errors['display_name'] = 'Saisissez un nom de 1 a 100 caracteres.';
+        }
+        if (filter_var(AuthService::normalizeEmail($email), FILTER_VALIDATE_EMAIL) === false) {
+            $errors['email'] = 'Saisissez une adresse e-mail valide.';
+        } elseif (
+            $name !== ''
+            && strlen($name) <= 100
+            && AuthService::isValidPassword($password)
+            && $password === $confirmation
+        ) {
+            $errors['email'] = 'Cette adresse ne peut pas etre utilisee pour creer un compte.';
+        }
+        if (!AuthService::isValidPassword($password)) {
+            $errors['password'] = 'Le mot de passe doit contenir entre 12 et 128 caracteres.';
+        }
+        if ($password !== $confirmation) {
+            $errors['password_confirmation'] = 'Les mots de passe ne correspondent pas.';
+        }
+
+        return $errors;
     }
 
     private function postString(string $key): string

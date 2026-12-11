@@ -8,6 +8,8 @@ $selectedLocale = is_string($formValues['locale'] ?? null)
     ? $formValues['locale']
     : $user['locale'];
 $emailInput = is_string($formValues['email'] ?? null) ? $formValues['email'] : '';
+$fieldErrors = is_array($fieldErrors ?? null) ? $fieldErrors : [];
+$fieldError = static fn (string $name): ?string => is_string($fieldErrors[$name] ?? null) ? $fieldErrors[$name] : null;
 ?>
 <section class="card shadow-sm">
     <div class="card-body p-4">
@@ -24,16 +26,19 @@ $emailInput = is_string($formValues['email'] ?? null) ? $formValues['email'] : '
             <h2 class="h5">Informations personnelles</h2>
             <div class="mb-3">
                 <label class="form-label" for="display_name">Nom affiché</label>
-                <input class="form-control" id="display_name" name="display_name" type="text"
+                <input class="form-control<?= $fieldError('display_name') !== null ? ' is-invalid' : '' ?>" id="display_name" name="display_name" type="text"
                        maxlength="100" autocomplete="name" required
+                       <?= $fieldError('display_name') !== null ? 'aria-invalid="true" aria-describedby="display_name_error"' : '' ?>
                        value="<?= \Vroum\Support\View::escape($displayName) ?>">
+                <?php if ($fieldError('display_name') !== null): ?><div class="invalid-feedback d-block" id="display_name_error" role="alert"><?= \Vroum\Support\View::escape($fieldError('display_name')) ?></div><?php endif; ?>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="locale">Langue préférée</label>
-                <select class="form-select" id="locale" name="locale" required>
+                <select class="form-select<?= $fieldError('locale') !== null ? ' is-invalid' : '' ?>" id="locale" name="locale" required <?= $fieldError('locale') !== null ? 'aria-invalid="true" aria-describedby="locale_error"' : '' ?>>
                     <option value="fr" <?= $selectedLocale === 'fr' ? 'selected' : '' ?>>Français</option>
                     <option value="en" <?= $selectedLocale === 'en' ? 'selected' : '' ?>>English</option>
                 </select>
+                <?php if ($fieldError('locale') !== null): ?><div class="invalid-feedback d-block" id="locale_error" role="alert"><?= \Vroum\Support\View::escape($fieldError('locale')) ?></div><?php endif; ?>
                 <div class="form-text">Cette préférence est enregistrée sur votre compte et conservée après déconnexion.</div>
             </div>
             <button class="btn btn-primary" type="submit" data-loading="Enregistrement du profil en cours…">Enregistrer le profil</button>
@@ -52,14 +57,17 @@ $emailInput = is_string($formValues['email'] ?? null) ? $formValues['email'] : '
             <?php endif; ?>
             <div class="mb-3">
                 <label class="form-label" for="email">Nouvelle adresse e-mail</label>
-                <input class="form-control" id="email" name="email" type="email"
+                <input class="form-control<?= $fieldError('email') !== null ? ' is-invalid' : '' ?>" id="email" name="email" type="email"
                        maxlength="254" autocomplete="email" required
+                       <?= $fieldError('email') !== null ? 'aria-invalid="true" aria-describedby="email_error"' : '' ?>
                        value="<?= \Vroum\Support\View::escape($emailInput) ?>">
+                <?php if ($fieldError('email') !== null): ?><div class="invalid-feedback d-block" id="email_error" role="alert"><?= \Vroum\Support\View::escape($fieldError('email')) ?></div><?php endif; ?>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="email_current_password">Mot de passe actuel</label>
-                <input class="form-control" id="email_current_password" name="current_password"
-                       type="password" autocomplete="current-password" required>
+                <input class="form-control<?= $fieldError('current_password') !== null ? ' is-invalid' : '' ?>" id="email_current_password" name="current_password"
+                       type="password" autocomplete="current-password" required <?= $fieldError('current_password') !== null ? 'aria-invalid="true" aria-describedby="email_current_password_error"' : '' ?>>
+                <?php if ($fieldError('current_password') !== null): ?><div class="invalid-feedback d-block" id="email_current_password_error" role="alert"><?= \Vroum\Support\View::escape($fieldError('current_password')) ?></div><?php endif; ?>
             </div>
             <button class="btn btn-secondary" type="submit" data-loading="Envoi du lien en cours…">Envoyer un lien de confirmation</button>
         </form>

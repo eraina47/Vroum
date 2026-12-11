@@ -49,11 +49,6 @@ final class RecordController
     public function create(string $entity): void
     {
         $entity = $this->validEntity($entity);
-        if ($entity === 'orders' && empty($this->currentUser()['email_verified_at'])) {
-            \Flight::response()->status(403);
-            FlashMessage::set('error', 'Vérifiez votre adresse e-mail avant de créer une réservation.');
-            $this->redirect('/profil');
-        }
         if (!$this->validateCsrf()) {
             $this->csrfError();
             return;
