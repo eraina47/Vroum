@@ -40,4 +40,39 @@
             refresh();
         });
     }
+
+    // 5. Recherche à la frappe : attend 400 ms après la dernière touche, puis ne remplace
+    //    que les résultats (le curseur reste dans le champ).
+    const searchForm = document.getElementById('catalog-search');
+    if (searchForm) {
+        let timer = null;
+        let request = null;
+        const cancel = () => {
+            clearTimeout(timer);
+            if (request) request.abort();
+        };
+        const search = async () => {
+            const url = `${searchForm.getAttribute('action')}?${new URLSearchParams(new FormData(searchForm))}`;
+            request = new AbortController();
+            try {
+                const response = await fetch(url, { signal: request.signal });
+                const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const results = page.getElementById('catalog-results');
+                if (!response.ok || !results) {
+                    location.assign(url);
+                    return;
+                }
+                document.getElementById('catalog-results').replaceChildren(...results.childNodes);
+                history.replaceState(null, '', url);
+            } catch (error) {
+                if (error.name !== 'AbortError') location.assign(url);
+            }
+        };
+        searchForm.addEventListener('input', (event) => {
+            if (!event.target.matches('[data-debounce]')) return;
+            cancel();
+            timer = setTimeout(search, 400);
+        });
+        searchForm.addEventListener('submit', cancel);
+    }
 })();

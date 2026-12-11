@@ -54,7 +54,7 @@ final class RecordRepository
         }
         if (($filters['max_budget_ariary'] ?? '') !== '') {
             if (($filters['rental_days'] ?? 0) > 0) {
-                $where[] = 'p.price_per_day * :budget_days <= :max_budget_ariary';
+                $where[] = 'p.price_per_day * :budget_days <= CAST(:max_budget_ariary AS INTEGER)';
                 $parameters[':budget_days'] = (int) $filters['rental_days'];
             } else {
                 $where[] = 'p.price_per_day <= :max_budget_ariary';

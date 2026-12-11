@@ -94,7 +94,7 @@ if (
     || str_contains($home, 'href="/catalogue"')
     || !str_contains($home, 'action="/accueil"')
     || !str_contains($home, 'id="catalog_q"')
-    || str_contains($home, 'id="pickup_date"')
+    || !str_contains($home, 'id="pickup_date"')
 ) {
     throw new RuntimeException('La page d’accueil ne présente pas les voitures ou statuts attendus.');
 }

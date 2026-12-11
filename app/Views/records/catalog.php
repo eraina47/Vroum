@@ -9,17 +9,96 @@ $paginationUrl = static function (int $targetPage) use ($catalogPath, $queryPara
 <section class="hero">
     <h1><?= \Vroum\Support\View::escape($title ?? 'Catalogue des voitures') ?></h1>
     <p class="lead">Trouvez la voiture idéale, comparez les prix par jour et réservez en quelques clics.</p>
-    <?php if (!empty($isHome)): ?>
-        <form class="search-bar" method="get" action="/accueil">
-            <label class="visually-hidden" for="catalog_q">Nom de la voiture</label>
-            <input class="form-control" id="catalog_q" name="q" type="search" maxlength="120"
-                   placeholder="Nom de la voiture"
-                   value="<?= \Vroum\Support\View::escape($filters['q']) ?>">
-            <button class="btn btn-primary" type="submit">Rechercher</button>
-        </form>
-    <?php endif; ?>
 </section>
 
+<?php if (!empty($isHome)): ?>
+    <?php
+    $e = static fn (mixed $value): string => \Vroum\Support\View::escape($value);
+    $selected = static fn (string $key, string $value): string => (string) $filters[$key] === $value ? ' selected' : '';
+    ?>
+    <form class="card card-body mb-4" id="catalog-search" method="get" action="/accueil" aria-label="Recherche de voitures">
+        <div class="row g-3">
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="catalog_q">Nom de la voiture</label>
+                <input class="form-control" id="catalog_q" name="q" type="search" maxlength="120"
+                       data-debounce value="<?= $e($filters['q']) ?>">
+            </div>
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="pickup_location">Lieu de retrait</label>
+                <input class="form-control" id="pickup_location" name="pickup_location" type="text" maxlength="250"
+                       data-debounce value="<?= $e($filters['pickup_location']) ?>">
+            </div>
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="pickup_date">Date de départ</label>
+                <input class="form-control" id="pickup_date" name="pickup_date" type="date"
+                       value="<?= $e($filters['pickup_date']) ?>">
+            </div>
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="return_date">Date de retour</label>
+                <input class="form-control" id="return_date" name="return_date" type="date"
+                       value="<?= $e($filters['return_date']) ?>">
+            </div>
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="category">Catégorie</label>
+                <select class="form-select" id="category" name="category">
+                    <option value="">Toutes</option>
+                    <?php foreach ($categories as $category): ?>
+                        <option value="<?= (int) $category['id'] ?>"<?= $selected('category', (string) $category['id']) ?>><?= $e($category['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="transmission">Boîte de vitesses</label>
+                <select class="form-select" id="transmission" name="transmission">
+                    <option value="">Toutes</option>
+                    <?php foreach (['manuelle', 'automatique'] as $value): ?>
+                        <option value="<?= $value ?>"<?= $selected('transmission', $value) ?>><?= ucfirst($value) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="fuel">Carburant</label>
+                <select class="form-select" id="fuel" name="fuel">
+                    <option value="">Tous</option>
+                    <?php foreach (['essence' => 'Essence', 'diesel' => 'Diesel', 'hybride' => 'Hybride', 'électrique' => 'Électrique'] as $value => $label): ?>
+                        <option value="<?= $value ?>"<?= $selected('fuel', $value) ?>><?= $label ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="seats">Places minimum</label>
+                <input class="form-control" id="seats" name="seats" type="number" min="1" max="100" step="1"
+                       data-debounce value="<?= $e($filters['seats']) ?>">
+            </div>
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="max_budget">Budget maximum (Ar)</label>
+                <input class="form-control" id="max_budget" name="max_budget" type="text" inputmode="numeric" maxlength="9"
+                       data-debounce value="<?= $e($filters['max_budget']) ?>" aria-describedby="max_budget_help">
+                <div class="form-text" id="max_budget_help">Par jour, ou pour tout le séjour si les dates sont remplies.</div>
+            </div>
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="sort">Trier par</label>
+                <select class="form-select" id="sort" name="sort">
+                    <?php foreach (['price_asc' => 'Prix croissant', 'price_desc' => 'Prix décroissant', 'newest' => 'Plus récent', 'name' => 'Nom'] as $value => $label): ?>
+                        <option value="<?= $value ?>"<?= $selected('sort', $value) ?>><?= $label ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-lg-3 d-flex align-items-center">
+                <div class="form-check">
+                    <input class="form-check-input" id="available_only" name="available_only" type="checkbox" value="1"<?= $filters['available_only'] ? ' checked' : '' ?>>
+                    <label class="form-check-label" for="available_only">Disponibles seulement</label>
+                </div>
+            </div>
+            <div class="col-12 col-lg-3 d-flex flex-column flex-sm-row align-items-stretch align-items-lg-end gap-2">
+                <button class="btn btn-primary" type="submit">Rechercher</button>
+                <a class="btn btn-outline-secondary" href="/accueil">Réinitialiser</a>
+            </div>
+        </div>
+    </form>
+<?php endif; ?>
+
+<div id="catalog-results" aria-live="polite">
 <?php if (!empty($filters['pickup_location'])): ?>
     <p class="small text-muted">
         Lieu de retrait souhaité : <?= \Vroum\Support\View::escape($filters['pickup_location']) ?>.
@@ -136,3 +215,4 @@ $paginationUrl = static function (int $targetPage) use ($catalogPath, $queryPara
         </nav>
     <?php endif; ?>
 <?php endif; ?>
+</div>
