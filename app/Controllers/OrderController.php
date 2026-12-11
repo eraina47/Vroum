@@ -6,7 +6,9 @@ namespace Vroum\Controllers;
 
 use Vroum\Services\RecordService;
 use Vroum\Support\Csrf;
+use Vroum\Support\FieldValidationException;
 use Vroum\Support\FlashMessage;
+use Vroum\Support\ForbiddenStatusChangeException;
 use Vroum\Support\HttpErrorResponder;
 use Vroum\Support\Period;
 use Vroum\Support\Permissions;
@@ -80,6 +82,7 @@ final class OrderController
             'title' => 'Détail de la réservation',
             'entity' => 'orders',
             'record' => $record,
+            'statusHistory' => $this->records->orderStatusHistory((int) $orderId, $_SESSION['current_user'] ?? null),
             'backUrl' => RecordListUrl::fromReturn('orders', $_GET['return'] ?? null),
         ]);
     }
@@ -111,10 +114,9 @@ final class OrderController
         } elseif ($record['status'] !== 'en_attente') {
             FlashMessage::set('error', 'Seule une réservation en attente peut être confirmée ou refusée.');
         } else {
-            $this->records->update(
-                'orders',
+            $this->records->changeOrderStatus(
                 (int) $record['id'],
-                ['status' => $decision === 'confirm' ? 'confirmee' : 'annulee'],
+                $decision === 'confirm' ? 'confirmee' : 'annulee',
                 $user
             );
             FlashMessage::set(
@@ -131,7 +133,7 @@ final class OrderController
     {
         $user = $_SESSION['current_user'] ?? null;
         $role = is_array($user) ? ($user['role'] ?? null) : null;
-        if (!Permissions::allows($role, 'orders.modify')) {
+        if (!Permissions::canAccessAllRecords($role)) {
             HttpErrorResponder::forbidden();
             return;
         }
@@ -148,18 +150,47 @@ final class OrderController
             return;
         }
 
-        if (!in_array($record['status'], ['en_attente', 'confirmee', 'en_cours'], true)) {
+        if (in_array($record['status'], ['terminee', 'annulee'], true)) {
             FlashMessage::set('error', 'Cette réservation est déjà terminée ou annulée.');
-        } elseif (!$this->records->finishOrder((int) $record['id'], $user)) {
-            FlashMessage::set('error', 'La réservation n’a pas pu être terminée.');
+        } elseif ($record['status'] !== 'en_cours') {
+            FlashMessage::set('error', 'Seule une réservation en cours peut être terminée.');
         } else {
+            $this->records->changeOrderStatus((int) $record['id'], 'terminee', $user);
             FlashMessage::set('success', 'Réservation terminée. Les voitures sont de nouveau disponibles.');
         }
 
-        $returnUrl = Permissions::canAccessAllRecords($role)
-            ? '/commandes/' . (int) $record['id']
-            : '/commandes';
-        header('Location: ' . $returnUrl, true, 303);
+        header('Location: /commandes/' . (int) $record['id'], true, 303);
+        exit;
+    }
+
+    /** Annulation : gestion (en attente ou confirmée) ou client (sa réservation en attente). */
+    public function cancel(string $id): void
+    {
+        $user = $_SESSION['current_user'] ?? null;
+        if (!Csrf::isValid($_POST['_csrf'] ?? null)) {
+            \Flight::response()->status(400);
+            View::render('errors/400', ['title' => 'Requête expirée']);
+            return;
+        }
+
+        $orderId = filter_var($id, FILTER_VALIDATE_INT);
+        $record = $orderId === false ? null : $this->records->find('orders', (int) $orderId, $user);
+        if ($record === null) {
+            HttpErrorResponder::notFound();
+            return;
+        }
+
+        try {
+            $this->records->changeOrderStatus((int) $record['id'], 'annulee', $user);
+            FlashMessage::set('success', 'Réservation annulée.');
+        } catch (ForbiddenStatusChangeException) {
+            HttpErrorResponder::forbidden();
+            return;
+        } catch (FieldValidationException $exception) {
+            FlashMessage::set('error', $exception->getMessage());
+        }
+
+        header('Location: /commandes/' . (int) $record['id'], true, 303);
         exit;
     }
 

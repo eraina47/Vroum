@@ -125,13 +125,24 @@ $rentalDays = $entity === 'orders'
             </div>
         <?php endif; ?>
         <?php if ($entity === 'orders'
-            && in_array($record['status'], ['en_attente', 'confirmee', 'en_cours'], true)
-            && \Vroum\Support\Permissions::allows($role, 'orders.modify')): ?>
+            && $record['status'] === 'en_cours'
+            && \Vroum\Support\Permissions::canAccessAllRecords($role)): ?>
             <form class="d-inline" method="post"
                   action="/commandes/<?= (int) $record['id'] ?>/terminer"
                   onsubmit="return confirm('Terminer cette réservation et libérer ses voitures ?')">
                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                 <button class="btn btn-primary" type="submit" data-loading="Clôture en cours…">Terminer</button>
+            </form>
+        <?php endif; ?>
+        <?php // En attente, la gestion utilise déjà « Refuser » : « Annuler » sert après confirmation.
+        if ($entity === 'orders'
+            && in_array('annulee', \Vroum\Support\OrderStatusRules::reachable($record['status'], $role), true)
+            && !(\Vroum\Support\Permissions::canAccessAllRecords($role) && $record['status'] === 'en_attente')): ?>
+            <form class="d-inline" method="post"
+                  action="/commandes/<?= (int) $record['id'] ?>/annuler"
+                  onsubmit="return confirm('Annuler cette réservation ?')">
+                <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
+                <button class="btn btn-danger" type="submit" data-loading="Annulation en cours…">Annuler la réservation</button>
             </form>
         <?php endif; ?>
         <?php if ($canModify): ?>
@@ -143,6 +154,34 @@ $rentalDays = $entity === 'orders'
                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                 <button class="btn btn-danger" type="submit" data-loading="Suppression en cours…">Supprimer</button>
             </form>
+        <?php endif; ?>
+
+        <?php if ($entity === 'orders'): ?>
+            <h3 class="h5 mt-4">Historique des statuts</h3>
+            <?php if (empty($statusHistory)): ?>
+                <p class="text-muted mb-0">Aucun changement de statut enregistré.</p>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead><tr><th>Date (UTC)</th><th>Changement</th><th>Auteur</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($statusHistory as $change): ?>
+                            <tr>
+                                <td><?= \Vroum\Support\View::escape(
+                                    (new DateTimeImmutable($change['changed_at']))->format('d/m/Y H:i')
+                                ) ?></td>
+                                <td>
+                                    <?= \Vroum\Support\View::escape($orderStatuses[$change['old_status']] ?? $change['old_status']) ?>
+                                    →
+                                    <?= \Vroum\Support\View::escape($orderStatuses[$change['new_status']] ?? $change['new_status']) ?>
+                                </td>
+                                <td><?= \Vroum\Support\View::escape($change['author_name'] ?? 'Compte inconnu') ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
     </div>
 </section>

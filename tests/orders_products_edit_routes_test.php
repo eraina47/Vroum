@@ -230,8 +230,13 @@ try {
         '_csrf' => $alphaToken, 'status' => 'confirmee', 'pickup_date' => $day(10), 'return_date' => $day(13),
         'pickup_location' => 'Aéroport', 'return_location' => 'Agence centrale',
     ]);
+    check($response['status'] === 403 && $orderRow($ownOrder)['status'] === 'en_attente', 'un client ne peut pas se confirmer lui-même (403)');
+    $response = $alpha->request('POST', '/commandes/' . $ownOrder, [
+        '_csrf' => $alphaToken, 'pickup_date' => $day(10), 'return_date' => $day(13),
+        'pickup_location' => 'Aéroport', 'return_location' => 'Agence centrale',
+    ]);
     $row = $orderRow($ownOrder);
-    check($response['status'] === 303 && $row['status'] === 'en_attente' && $row['pickup_location'] === 'Aéroport', 'un client ne peut pas se confirmer lui-même (statut ignoré), le lieu est modifié');
+    check($response['status'] === 303 && $row['status'] === 'en_attente' && $row['pickup_location'] === 'Aéroport', 'le client modifie le lieu sans toucher au statut');
 
     $response = $alpha->request('GET', '/commandes');
     check(str_contains($response['body'], 'href="/commandes/' . $ownOrder . '/edit"'), 'la liste montre « Modifier » pour sa réservation en attente');
@@ -372,12 +377,16 @@ try {
         'un client ne peut pas consulter l’historique de gestion'
     );
     $response = $alpha->request('POST', '/commandes/' . $ownOrder . '/terminer', ['_csrf' => $alphaToken]);
+    check($response['status'] === 403 && $orderRow($ownOrder)['status'] === 'en_attente', 'un client ne peut pas terminer (403)');
+    foreach (['confirmee', 'en_cours'] as $status) {
+        $service->changeOrderStatus($ownOrder, $status, $managerUser);
+    }
+    $response = $manager->request('POST', '/commandes/' . $ownOrder . '/terminer', ['_csrf' => $token]);
     check(
         $response['status'] === 303
-            && $response['location'] === '/commandes'
             && $orderRow($ownOrder)['status'] === 'terminee'
             && $availability->isAvailable($car1, $day(10), $day(13)),
-        'le client peut terminer sa réservation et libérer la voiture'
+        'le gestionnaire termine une réservation en cours et libère la voiture'
     );
     check(
         $service->find('orders', $ownOrder, $alphaUser) === null

@@ -164,6 +164,7 @@ $authenticatedForPasswordChange = new AuthMiddleware($userRepository, true);
 }, [$authenticated, new RoleMiddleware('orders.modify')]);
 \Flight::group('/commandes', static function () use ($orderController): void {
     \Flight::route('POST /@id:[0-9]+/terminer', [$orderController, 'finish']);
+    \Flight::route('POST /@id:[0-9]+/annuler', [$orderController, 'cancel']);
 }, [$authenticated, new RoleMiddleware('orders.modify')]);
 \Flight::group('/commandes', static function () use ($recordController): void {
     \Flight::route('GET /@id:[0-9]+/edit', static function (string $id) use ($recordController): void {

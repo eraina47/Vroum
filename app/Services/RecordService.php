@@ -7,6 +7,8 @@ namespace Vroum\Services;
 use InvalidArgumentException;
 use Vroum\Repositories\RecordRepository;
 use Vroum\Support\FieldValidationException;
+use Vroum\Support\ForbiddenStatusChangeException;
+use Vroum\Support\OrderStatusRules;
 use Vroum\Support\Permissions;
 use Vroum\Support\TrashActionRefusedException;
 use Vroum\Support\Period;
@@ -96,9 +98,14 @@ final class RecordService
             return null;
         }
 
-        $this->records->transaction(function () use ($id, $user): void {
+        $this->records->immediateTransaction(function () use ($id, $user): void {
             $this->records->setProductStatus($id, 'disponible', $this->actorId($user));
-            $this->records->releaseVehicleReservations($id, $this->actorId($user));
+            foreach ($this->records->releaseVehicleReservations($id) as $orderId) {
+                // Une location commencée se termine ; sinon la réservation est annulée.
+                $target = $this->records->orderStatus($orderId, null) === 'en_cours' ? 'terminee' : 'annulee';
+                $this->changeOrderStatus($orderId, $target, $user);
+                $this->records->hideOrderFromCustomer($orderId);
+            }
         });
 
         return null;
@@ -187,28 +194,72 @@ final class RecordService
     }
 
     /**
-     * Modifie statut, dates et lieux d'une réservation. Les champs absents de $input gardent leur
+     * Seul point d'entrée pour changer le statut d'une réservation : vérifie la propriété, le rôle
+     * et la transition, met à jour la réservation et écrit l'historique dans la même transaction.
+     *
+     * @return bool false si la réservation est introuvable (ou appartient à un autre client)
+     * @throws FieldValidationException si la transition est interdite
+     * @throws ForbiddenStatusChangeException si le rôle n'a pas ce droit
+     */
+    public function changeOrderStatus(int $id, string $newStatus, ?array $user): bool
+    {
+        return $this->records->immediateTransaction(function () use ($id, $newStatus, $user): bool {
+            $oldStatus = $this->records->orderStatus($id, $this->ownerId($user));
+            if ($oldStatus === null) {
+                return false;
+            }
+            OrderStatusRules::assertAllowed($oldStatus, $newStatus, $user['role'] ?? null);
+            $this->records->writeOrderStatus($id, $oldStatus, $newStatus, $this->actorId($user));
+            if ($newStatus === 'terminee') {
+                $this->records->releaseCompletedOrder($id, $this->actorId($user));
+            }
+
+            return true;
+        });
+    }
+
+    public function orderStatusHistory(int $id, ?array $user): array
+    {
+        return $this->records->orderStatus($id, $this->ownerId($user)) === null
+            ? []
+            : $this->records->orderStatusHistory($id);
+    }
+
+    /**
+     * Modifie dates, lieux et statut d'une réservation. Les champs absents de $input gardent leur
      * valeur. Le contrôle de disponibilité (en excluant la réservation elle-même) est exécuté dans
-     * la transaction de updateOrder ; le total est recalculé à l'écriture des dates.
+     * la même transaction ; le statut passe par changeOrderStatus() et tout est annulé s'il échoue.
      */
     private function updateOrder(int $id, array $input, ?array $user): bool
     {
-        $isManager = Permissions::canAccessAllRecords($user['role'] ?? null);
+        return $this->records->immediateTransaction(function () use ($id, $input, $user): bool {
+            $newStatus = null;
+            $updated = $this->updateOrderDetails($id, $input, $user, $newStatus);
+            if ($updated && $newStatus !== null) {
+                $this->changeOrderStatus($id, $newStatus, $user);
+            }
 
+            return $updated;
+        });
+    }
+
+    private function updateOrderDetails(int $id, array $input, ?array $user, ?string &$newStatus): bool
+    {
         return $this->records->updateOrder(
             $id,
             $this->ownerId($user),
-            function (array $current) use ($id, $input, $isManager): array {
+            function (array $current) use ($id, $input, $user, &$newStatus): array {
                 $value = static fn (string $key): mixed => array_key_exists($key, $input)
                     ? $input[$key]
                     : $current[$key];
                 $activeStatuses = ['en_attente', 'confirmee', 'en_cours'];
                 $editableStatuses = ['en_attente', 'confirmee'];
 
-                // Seul un gestionnaire change le statut (le client ne peut pas se confirmer lui-même).
-                $status = $isManager && array_key_exists('status', $input)
-                    ? $this->orderStatus($input['status'])
-                    : (string) $current['status'];
+                $status = (string) $current['status'];
+                if (array_key_exists('status', $input) && $input['status'] !== $status) {
+                    OrderStatusRules::assertAllowed($status, $input['status'], $user['role'] ?? null);
+                    $status = $newStatus = (string) $input['status'];
+                }
 
                 $pickupDate = $this->orderDate(
                     $value('pickup_date'),
@@ -272,11 +323,7 @@ final class RecordService
                     );
                 }
 
-                // Une réservation qui redevient active (ex. annulée -> en attente) bloque à nouveau
-                // la voiture : même contrôle que pour un changement de dates.
-                $reactivated = !in_array($current['status'], $activeStatuses, true)
-                    && in_array($status, $activeStatuses, true);
-                if (($datesChanged || $reactivated) && in_array($status, $activeStatuses, true)) {
+                if ($datesChanged && in_array($status, $activeStatuses, true)) {
                     foreach ($current['lines'] as $line) {
                         if ($line['released_at'] !== null) {
                             continue;
@@ -296,7 +343,7 @@ final class RecordService
                 }
 
                 return [
-                    'status' => $status,
+                    'audit' => $newStatus === null,
                     'pickup_date' => $pickupDate,
                     'return_date' => $returnDate,
                     'pickup_location' => $pickupLocation,
@@ -322,12 +369,6 @@ final class RecordService
     {
         return $this->find($entity, $id, $user) !== null
             && $this->records->softDelete($entity, $id, $this->ownerId($user), $this->actorId($user));
-    }
-
-    public function finishOrder(int $id, ?array $user): bool
-    {
-        return Permissions::allows($user['role'] ?? null, 'orders.modify')
-            && $this->records->completeOrder($id, $this->ownerId($user), $this->actorId($user));
     }
 
     public function restore(string $entity, int $id, ?array $user): bool
@@ -663,16 +704,6 @@ final class RecordService
         }
 
         return trim($value);
-    }
-
-    private function orderStatus(mixed $status): string
-    {
-        $allowed = ['en_attente', 'confirmee', 'en_cours', 'terminee', 'annulee'];
-        if (!is_string($status) || !in_array($status, $allowed, true)) {
-            throw new FieldValidationException('status', 'Choisissez un statut de commande valide.');
-        }
-
-        return $status;
     }
 
     private function requiredText(

@@ -39,7 +39,7 @@
 | 1 | Mot de passe oublié | Terminé | 2026-12-08 |
 | 2 | Vérification de l'adresse e-mail | En cours | … |
 | 3 | Journal des actions sensibles | En cours | … |
-| 4 | Historique des changements de statut des commandes | À faire | … |
+| 4 | Historique des changements de statut des commandes | Terminé | 2026-12-11 |
 | 5 | Tests de sécurité de la partie 1 | En cours | … |
 | 6 | Jalon de la partie 1 | En cours | … |
 
@@ -113,20 +113,23 @@ Pas encore de règle, car la vérification à l'inscription n'est pas faite. Pou
 
 | Fonction | Fait | Date | Réalisé par (ETU 1, ETU 2 ou les deux) |
 |---|---|---|---|
-| Table d'historique (commande, ancien statut, nouveau statut, utilisateur, date) | [ ] | … | … |
-| Enregistrement automatique à chaque changement de statut | [ ] | … | … |
-| Affichage chronologique dans le détail d'une commande | [ ] | … | La page `/commandes/historique` existe, mais elle liste seulement les réservations terminées ou annulées. Ce n'est pas l'historique des statuts. |
-| Transitions de statut autorisées définies et contrôlées côté serveur | [ ] | … | Fait seulement pour la décision et la clôture |
+| Table d'historique (commande, ancien statut, nouveau statut, utilisateur, date) | [x] | 2026-12-11 | … |
+| Enregistrement automatique à chaque changement de statut | [x] | 2026-12-11 | … |
+| Affichage chronologique dans le détail d'une commande | [x] | 2026-12-11 | … |
+| Transitions de statut autorisées définies et contrôlées côté serveur | [x] | 2026-12-11 | … |
 
-**Transitions autorisées (à compléter) :**
+**Transitions autorisées :**
 
 | Statut de départ | Statuts possibles ensuite | Rôle autorisé |
 |---|---|---|
-| `en_attente` | `confirmee` ou `annulee` (route de décision) | gestionnaire, administrateur |
-| `en_attente`, `confirmee`, `en_cours` | `terminee` (route « terminer ») | gestionnaire, administrateur |
-| `terminee`, `annulee` | À définir | À définir |
+| `en_attente` | `confirmee` | gestionnaire, administrateur |
+| `en_attente` | `annulee` | gestionnaire, administrateur ; client (sa propre réservation) |
+| `confirmee` | `en_cours`, `annulee` | gestionnaire, administrateur |
+| `en_cours` | `terminee` | gestionnaire, administrateur |
+| `terminee` | aucun (état final) | — |
+| `annulee` | aucun (état final) | — |
 
-Problème à régler : le formulaire de modification d'une réservation accepte encore n'importe quel statut pour un gestionnaire. Il faut y ajouter le même contrôle que sur les deux routes ci-dessus.
+Tous les changements passent par `RecordService::changeOrderStatus()` : la transition et le rôle sont vérifiés, puis le statut et l'historique sont écrits dans la même transaction. Une transition interdite est refusée (422 sur le formulaire, message sur les boutons), un rôle non autorisé reçoit 403.
 
 ---
 
@@ -139,7 +142,7 @@ Problème à régler : le formulaire de modification d'une réservation accepte 
 | Demande de réinitialisation pour une adresse inconnue | Même message que pour une adresse connue | Même test : la réponse est `request_processed` dans les deux cas. À relancer. |
 | Plusieurs demandes rapprochées | Limite appliquée | Même test : après 5 demandes pour le même compte et la même IP, on est bloqué 15 minutes. La réponse reste la même. À relancer. |
 | Accès au journal avec un compte non administrateur | Refus (403) | Pas possible à tester : la page `/admin/journal` n'existe pas encore. |
-| Changement de statut non autorisé par un utilisateur | Refus | Test écrit dans `tests/orders_products_edit_routes_test.php` : un client qui appelle la décision ou « terminer » reçoit 403. À relancer avec les tests des commandes. |
+| Changement de statut non autorisé par un utilisateur | Refus | `composer test:order-status` : le client reçoit 403 et rien n'est écrit. À relancer sur notre machine. |
 
 **Autres tests réalisés :** `tests/admin_users_routes_test.php` (un gestionnaire reçoit 403 sur les pages admin, un admin ne peut pas se retirer son propre rôle), `tests/auth_test.php`, `tests/profile_routes_test.php` (changement d'e-mail). Je n'ai pas pu relancer les tests pour ce suivi : il faut les relancer sur notre machine et noter les résultats.
 

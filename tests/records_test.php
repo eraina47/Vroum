@@ -208,7 +208,12 @@ if (!$service->restore('orders', $orderId, $userA) || $service->find('orders', $
     throw new RuntimeException('La restauration de la commande a échoué.');
 }
 
-$service->update('orders', $orderId, ['status' => 'confirmee'], $userA);
+try {
+    $service->update('orders', $orderId, ['status' => 'confirmee'], $userA);
+    throw new RuntimeException('Le changement de statut par un client aurait dû être refusé.');
+} catch (\Vroum\Support\ForbiddenStatusChangeException) {
+    // Refus attendu.
+}
 $updated = $service->find('orders', $orderId, $userA);
 if ($updated === null || $updated['status'] !== 'en_attente') {
     throw new RuntimeException('Un client a pu changer lui-même le statut de sa réservation.');

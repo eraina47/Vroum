@@ -469,9 +469,12 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                         <div class="col-md-6">
                             <label class="form-label" for="status">Statut</label>
                             <select class="form-select<?= $invalid('status') ?>" id="status" name="status" required<?= $aria('status') ?>>
-                                <?php foreach ($statuses as $key => $label): ?>
-                                    <option value="<?= $key ?>" <?= ($values['status'] ?? '') === $key ? 'selected' : '' ?>>
-                                        <?= $label ?>
+                                <?php foreach (array_merge(
+                                    [$persistedStatus],
+                                    \Vroum\Support\OrderStatusRules::reachable($persistedStatus, $role)
+                                ) as $key): ?>
+                                    <option value="<?= \Vroum\Support\View::escape($key) ?>" <?= ($values['status'] ?? '') === $key ? 'selected' : '' ?>>
+                                        <?= \Vroum\Support\View::escape($statuses[$key] ?? $key) ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>

@@ -116,7 +116,7 @@ if ($catalogAvailability[$productIds['A']] || $catalogAvailability[$productIds['
     throw new RuntimeException('L’accueil affiche comme disponible une voiture déjà réservée.');
 }
 
-if ($service->setVehicleAvailability($productIds['A'], true) !== null) {
+if ($service->setVehicleAvailability($productIds['A'], true, ['role' => 'gestionnaire']) !== null) {
     throw new RuntimeException('La remise à disposition d’une voiture d’une réservation multiple a échoué.');
 }
 $multiOrderForCustomer = $repository->find('orders', $multiCarOrderId, $userId);
@@ -158,9 +158,9 @@ $customerOrderHtml = (string) ob_get_clean();
 if (
     str_contains($customerOrderHtml, 'Marque A')
     || !str_contains($customerOrderHtml, 'Marque B')
-    || !str_contains($customerOrderHtml, 'Terminer')
+    || str_contains($customerOrderHtml, '/terminer')
 ) {
-    throw new RuntimeException('La réservation client n’affiche pas les voitures restantes et l’action Terminer.');
+    throw new RuntimeException('La réservation client doit afficher les voitures restantes, sans action Terminer.');
 }
 
 $_SESSION['current_user']['role'] = 'gestionnaire';
@@ -176,9 +176,9 @@ $managerOrderHtml = (string) ob_get_clean();
 if (
     !str_contains($managerOrderHtml, 'Marque A')
     || !str_contains($managerOrderHtml, 'Véhicule libéré')
-    || !str_contains($managerOrderHtml, 'Terminer')
+    || str_contains($managerOrderHtml, '/terminer')
 ) {
-    throw new RuntimeException('La gestion ne voit pas l’historique de voiture libérée et l’action Terminer.');
+    throw new RuntimeException('La gestion ne voit pas la voiture libérée, ou peut terminer avant « en cours ».');
 }
 
 if (
@@ -188,7 +188,7 @@ if (
 ) {
     throw new RuntimeException('La confirmation par un gestionnaire ne bloque pas la voiture dans l’accueil.');
 }
-if ($service->setVehicleAvailability($productIds['C'], true) !== null) {
+if ($service->setVehicleAvailability($productIds['C'], true, ['role' => 'gestionnaire']) !== null) {
     throw new RuntimeException('La remise à disposition d’une voiture réservée a échoué.');
 }
 $customerOrders = $repository->listRecords('orders', [], $userId, false, 1, 25);
@@ -205,7 +205,8 @@ $clientUser = ['id' => $userId, 'role' => 'utilisateur'];
 $pdo->prepare('UPDATE product SET status = \'hors_service\' WHERE id = :id')
     ->execute([':id' => $productIds['B']]);
 if (
-    !$service->finishOrder($multiCarOrderId, $clientUser)
+    !$service->changeOrderStatus($multiCarOrderId, 'en_cours', ['role' => 'gestionnaire'])
+    || !$service->changeOrderStatus($multiCarOrderId, 'terminee', ['role' => 'gestionnaire'])
     || $availability->isAvailable($productIds['B'], $periodStart, $periodEnd) !== true
     || $pdo->query('SELECT status FROM product WHERE id = ' . $productIds['B'])->fetchColumn() !== 'disponible'
     || $repository->find('orders', $multiCarOrderId, $userId) !== null

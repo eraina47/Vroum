@@ -9,6 +9,7 @@ use Vroum\Services\RecordService;
 use Vroum\Support\Csrf;
 use Vroum\Support\FieldValidationException;
 use Vroum\Support\FlashMessage;
+use Vroum\Support\ForbiddenStatusChangeException;
 use Vroum\Support\HttpErrorResponder;
 use Vroum\Support\Permissions;
 use Vroum\Support\TrashActionRefusedException;
@@ -49,11 +50,6 @@ final class RecordController
     public function create(string $entity): void
     {
         $entity = $this->validEntity($entity);
-        if ($entity === 'orders' && empty($this->currentUser()['email_verified_at'])) {
-            \Flight::response()->status(403);
-            FlashMessage::set('error', 'Vérifiez votre adresse e-mail avant de créer une réservation.');
-            $this->redirect('/profil');
-        }
         if (!$this->validateCsrf()) {
             $this->csrfError();
             return;
@@ -115,6 +111,9 @@ final class RecordController
 
         try {
             $updated = $this->records->update($entity, (int) $id, $_POST, $this->currentUser());
+        } catch (ForbiddenStatusChangeException) {
+            HttpErrorResponder::forbidden();
+            return;
         } catch (InvalidArgumentException $exception) {
             \Flight::response()->status(422);
             $fieldErrors = $exception instanceof FieldValidationException
