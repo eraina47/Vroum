@@ -32,7 +32,7 @@
                                       action="/admin/password-reset-requests/<?= (int) $request['id'] ?>/approve">
                                     <input type="hidden" name="_csrf"
                                            value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                                    <button class="btn btn-primary btn-sm" type="submit">
+                                    <button class="btn btn-primary btn-sm" type="submit" data-loading="Envoi du lien en cours…">
                                         Approuver et envoyer le lien
                                     </button>
                                 </form>

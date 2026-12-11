@@ -50,13 +50,13 @@
                         <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                         <?php if (!$isAvailable): ?>
                             <input type="hidden" name="availability" value="available">
-                            <button class="btn btn-success" type="submit">Disponible</button>
+                            <button class="btn btn-primary" type="submit" data-loading="Mise à jour en cours…">Disponible</button>
                             <p class="small text-danger mt-2 mb-0" role="status">
                                 <?= \Vroum\Support\View::escape($unavailableReason ?? 'Ce véhicule est indisponible.') ?>
                             </p>
                         <?php else: ?>
                             <input type="hidden" name="availability" value="unavailable">
-                            <button class="btn btn-danger" type="submit">Indisponible</button>
+                            <button class="btn btn-danger" type="submit" data-loading="Mise à jour en cours…">Indisponible</button>
                             <p class="small text-success mt-2 mb-0" role="status">Ce véhicule est disponible.</p>
                         <?php endif; ?>
                     </form>

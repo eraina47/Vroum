@@ -5,7 +5,7 @@
         <input class="form-control" id="q" name="q" type="search" maxlength="120"
                placeholder="Nom de la voiture"
                value="<?= \Vroum\Support\View::escape($filters['q']) ?>">
-        <button class="btn btn-primary" type="submit">Rechercher</button>
+        <button class="btn btn-primary" type="submit" data-loading="Recherche en cours…">Rechercher</button>
     </form>
 </div>
 
@@ -20,7 +20,10 @@
         <?= (int) $totalResults ?> voiture<?= (int) $totalResults === 1 ? '' : 's' ?> trouvée<?= (int) $totalResults === 1 ? '' : 's' ?>.
     </p>
     <?php if ($products === []): ?>
-        <p class="text-muted" role="status">Aucune voiture ne correspond à cette recherche.</p>
+        <p class="text-muted" role="status">
+            Aucune voiture ne correspond à cette recherche. Essayez un autre nom ou
+            <a href="/accueil">parcourez toutes les voitures</a>.
+        </p>
     <?php else: ?>
         <div class="list-group">
             <?php foreach ($products as $product): ?>

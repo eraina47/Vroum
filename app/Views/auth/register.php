@@ -33,7 +33,7 @@
                        type="password" minlength="12" maxlength="128"
                        autocomplete="new-password" required>
             </div>
-            <button class="btn btn-primary w-100" type="submit">Créer mon compte</button>
+            <button class="btn btn-primary w-100" type="submit" data-loading="Création du compte en cours…">Créer mon compte</button>
         </form>
         <p class="mt-3 mb-0 text-center">
             Déjà inscrit ? <a href="/login">Se connecter</a>

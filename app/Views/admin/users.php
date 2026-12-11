@@ -10,7 +10,7 @@
         <p><a href="/profil">Retour au compte</a></p>
         <?php if ($users === []): ?>
             <?php
-            $feedback = ['state' => 'empty', 'message' => 'Aucun compte à afficher.'];
+            $feedback = ['state' => 'empty', 'message' => 'Aucun compte pour le moment. Les comptes apparaîtront ici après les inscriptions.'];
             require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'feedback.php';
             ?>
         <?php else: ?>
@@ -48,7 +48,7 @@
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
-                                <button class="btn btn-sm btn-outline-primary mt-2" type="submit">Modifier le rôle</button>
+                                <button class="btn btn-sm btn-secondary mt-2" type="submit" data-loading="Modification du rôle en cours…">Modifier le rôle</button>
                             </form>
                         </td>
                         <td>
@@ -57,7 +57,7 @@
                                       action="/admin/utilisateurs/<?= (int) $account['id'] ?>/reset-password">
                                     <input type="hidden" name="_csrf"
                                            value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                                    <button class="btn btn-sm btn-outline-danger" type="submit">
+                                    <button class="btn btn-sm btn-danger" type="submit" data-loading="Réinitialisation en cours…">
                                         Réinitialiser le mot de passe
                                     </button>
                                 </form>

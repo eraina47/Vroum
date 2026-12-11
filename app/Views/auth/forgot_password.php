@@ -27,7 +27,7 @@
                 <input class="form-control" id="password_confirmation" name="password_confirmation"
                        type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
             </div>
-            <button class="btn btn-primary w-100" type="submit">Enregistrer le nouveau mot de passe</button>
+            <button class="btn btn-primary w-100" type="submit" data-loading="Enregistrement du mot de passe en cours…">Enregistrer le nouveau mot de passe</button>
         </form>
         <p class="mt-3 mb-0 text-center"><a href="/login">Retour à la connexion</a></p>
     </div>

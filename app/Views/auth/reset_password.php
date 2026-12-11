@@ -31,7 +31,7 @@
                            type="password" minlength="12" maxlength="128"
                            autocomplete="new-password" required>
                 </div>
-                <button class="btn btn-primary w-100" type="submit">Enregistrer le nouveau mot de passe</button>
+                <button class="btn btn-primary w-100" type="submit" data-loading="Enregistrement du mot de passe en cours…">Enregistrer le nouveau mot de passe</button>
             </form>
         <?php else: ?>
             <p><a href="/forgot-password">Demander un nouveau lien</a></p>

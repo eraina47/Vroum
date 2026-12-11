@@ -18,10 +18,20 @@
         if (btn) btn.setAttribute('aria-expanded', 'true');
     }
 
-    // 3. Échap ferme le panneau Paramètres.
+    // 3. Clavier : à l'ouverture de Paramètres au clavier, le focus entre dans le panneau
+    //    (il suit le menu dans la page) ; Échap le ferme et rend le focus au bouton.
+    const opener = document.querySelector('[data-bs-target="#settingsPanel"]');
+    let openedByKeyboard = false;
+    if (panel && opener) {
+        opener.addEventListener('click', (event) => { openedByKeyboard = event.detail === 0; });
+        panel.addEventListener('shown.bs.collapse', () => {
+            if (openedByKeyboard) panel.querySelector('a, button')?.focus();
+        });
+    }
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape' || !panel || !panel.classList.contains('show')) return;
         if (window.bootstrap) window.bootstrap.Collapse.getOrCreateInstance(panel).hide();
+        if (opener && panel.contains(document.activeElement)) opener.focus();
     });
 
     // 4. Thème clair / sombre (mémorisé dans le navigateur).
@@ -40,4 +50,106 @@
             refresh();
         });
     }
+
+    // 5. Recherche à la frappe : attend 400 ms après la dernière touche, puis ne remplace
+    //    que les résultats (le curseur reste dans le champ).
+    const searchForm = document.getElementById('catalog-search');
+    if (searchForm) {
+        let timer = null;
+        let request = null;
+        const cancel = () => {
+            clearTimeout(timer);
+            if (request) request.abort();
+        };
+        const search = async () => {
+            const url = `${searchForm.getAttribute('action')}?${new URLSearchParams(new FormData(searchForm))}`;
+            request = new AbortController();
+            try {
+                const response = await fetch(url, { signal: request.signal });
+                const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const results = page.getElementById('catalog-results');
+                if (!response.ok || !results) {
+                    location.assign(url);
+                    return;
+                }
+                document.getElementById('catalog-results').replaceChildren(...results.childNodes);
+                history.replaceState(null, '', url);
+            } catch (error) {
+                if (error.name !== 'AbortError') location.assign(url);
+            }
+        };
+        searchForm.addEventListener('input', (event) => {
+            if (!event.target.matches('[data-debounce]')) return;
+            cancel();
+            timer = setTimeout(search, 400);
+        });
+        searchForm.addEventListener('submit', cancel);
+    }
+
+    // 6. Envoi des formulaires : le bouton est bloqué et affiche le message de l'action
+    //    (attribut data-loading : « Connexion en cours… », « Réservation en cours… »),
+    //    ce qui empêche le double envoi. Un envoi annulé (confirm() refusé, contrôle de
+    //    saisie qui échoue) ne bloque rien. Tous les formulaires POST sont concernés, et
+    //    les formulaires GET qui ont un data-loading (recherche, filtres).
+    const DEFAULT_LABEL = 'Traitement en cours…';
+    const submitControls = (form) => [...form.elements].filter((el) => (
+        (el.tagName === 'BUTTON' && (el.type === 'submit')) || (el.tagName === 'INPUT' && el.type === 'submit')
+    ));
+    const lockForm = (form, submitter) => {
+        form.dataset.sending = '1';
+        form.setAttribute('aria-busy', 'true');
+        const controls = submitControls(form).filter((el) => !el.disabled);
+        const main = controls.includes(submitter) ? submitter : controls[0];
+        const loading = main?.dataset.loading || DEFAULT_LABEL;
+        controls.forEach((el) => {
+            el.dataset.vroumLocked = '1';
+            if (el === main) {
+                el.dataset.vroumLabel = el.tagName === 'INPUT' ? el.value : el.innerHTML;
+                if (el.tagName === 'INPUT') el.value = loading; else el.textContent = loading;
+            }
+            el.disabled = true;
+        });
+    };
+    const unlockForm = (form) => {
+        delete form.dataset.sending;
+        form.removeAttribute('aria-busy');
+        submitControls(form).filter((el) => el.dataset.vroumLocked === '1').forEach((el) => {
+            if (el.dataset.vroumLabel !== undefined) {
+                if (el.tagName === 'INPUT') el.value = el.dataset.vroumLabel; else el.innerHTML = el.dataset.vroumLabel;
+            }
+            delete el.dataset.vroumLabel;
+            delete el.dataset.vroumLocked;
+            el.disabled = false;
+        });
+    };
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if (form.method.toLowerCase() !== 'post' && !form.querySelector('[type="submit"][data-loading]')) return;
+        if (form.dataset.sending === '1') {
+            event.preventDefault(); // deuxième envoi pendant que le premier est en cours
+            return;
+        }
+        if (event.defaultPrevented) return; // annulé par un autre script ou par confirm()
+        // Désactivation différée d'un tick : le navigateur a alors déjà construit les données
+        // du formulaire (un bouton désactivé avant n'enverrait pas son name/value).
+        form.dataset.sending = '1';
+        setTimeout(() => lockForm(form, event.submitter), 0);
+    });
+    // Bouton « Retour » : une page restaurée depuis le cache du navigateur ne doit pas
+    // rester bloquée sur un message « … en cours ».
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) document.querySelectorAll('form[data-sending]').forEach(unlockForm);
+    });
+
+    // 7. Erreurs de saisie : chaque message est relié à son champ (lu par les lecteurs
+    //    d'écran) et le premier champ en erreur reçoit le focus.
+    document.querySelectorAll('.is-invalid').forEach((field, index) => {
+        const message = field.parentElement.querySelector('.invalid-feedback');
+        if (!message) return;
+        message.id ||= `erreur-${field.id || index}`;
+        field.setAttribute('aria-invalid', 'true');
+        field.setAttribute('aria-describedby', `${field.getAttribute('aria-describedby') || ''} ${message.id}`.trim());
+    });
+    document.querySelector('main .is-invalid')?.focus();
 })();

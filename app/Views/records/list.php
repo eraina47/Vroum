@@ -60,7 +60,7 @@ $pagination = is_array($pagination ?? null)
     <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title) ?></h1>
     <div class="d-flex flex-wrap gap-2">
         <?php if ($entity === 'orders' && !empty($isHistory)): ?>
-            <a class="btn btn-outline-secondary" href="/commandes">Toutes les réservations</a>
+            <a class="btn btn-secondary" href="/commandes">Toutes les réservations</a>
         <?php endif; ?>
         <?php if ($canCreate): ?>
             <a class="btn btn-primary" href="<?= $definition['createUrl'] ?? $definition['prefix'] . '/new' ?>">
@@ -173,13 +173,53 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
             <?php endif; ?>
         <?php endif; ?>
         <div class="col-md-auto">
-            <button class="btn btn-outline-primary" type="submit">Filtrer</button>
+            <button class="btn btn-secondary" type="submit" data-loading="Filtrage en cours…">Filtrer</button>
         </div>
     </div>
 </form>
 <?php if ($records === []): ?>
+    <?php
+    $hasActiveFilters = false;
+    foreach ($_GET as $filterName => $filterValue) {
+        if (!in_array($filterName, ['sort', 'direction', 'page'], true) && $filterValue !== '' && $filterValue !== []) {
+            $hasActiveFilters = true;
+        }
+    }
+    $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
+    $createHref = $definition['createUrl'] ?? $definition['prefix'] . '/new';
+    $emptyAction = null;
+    if ($hasActiveFilters) {
+        $emptyMessage = 'Aucun résultat pour ces critères.';
+        $emptyHint = 'Modifiez la recherche ou les filtres.';
+        $emptyAction = ['Réinitialiser les filtres', $listPath];
+    } elseif ($entity === 'orders' && !empty($isHistory)) {
+        $emptyMessage = 'Aucune réservation terminée ou annulée.';
+        $emptyHint = 'Elles apparaîtront ici une fois clôturées.';
+        $emptyAction = ['Voir les réservations en cours', '/commandes'];
+    } elseif ($entity === 'orders' && !$isManager) {
+        $emptyMessage = 'Aucune réservation.';
+        $emptyHint = 'Parcourez les voitures pour en réserver une.';
+        $emptyAction = ['Parcourir les voitures', '/accueil'];
+    } elseif ($entity === 'orders') {
+        $emptyMessage = 'Aucune réservation pour le moment.';
+        $emptyHint = 'Les demandes des clients apparaîtront ici dès qu’elles seront envoyées.';
+        $emptyAction = $canCreate ? ['Créer une réservation', $createHref] : null;
+    } elseif ($entity === 'customers') {
+        $emptyMessage = 'Aucun client enregistré.';
+        $emptyHint = $canCreate ? 'Créez le premier client pour commencer.' : 'Les clients apparaîtront ici après leur inscription.';
+        $emptyAction = $canCreate ? ['Créer un client', $createHref] : null;
+    } else {
+        $emptyMessage = 'Aucun véhicule enregistré.';
+        $emptyHint = $canCreate ? 'Ajoutez un véhicule pour le proposer à la location.' : 'Revenez plus tard.';
+        $emptyAction = $canCreate ? ['Créer un véhicule', $createHref] : null;
+    }
+    ?>
     <div class="alert alert-secondary" role="status">
-        Aucun résultat. Modifiez la recherche ou créez un <?= $definition['singular'] ?>.
+        <p class="mb-0"><strong><?= \Vroum\Support\View::escape($emptyMessage) ?></strong>
+            <?= \Vroum\Support\View::escape($emptyHint) ?></p>
+        <?php if ($emptyAction !== null): ?>
+            <a class="btn btn-sm btn-primary mt-2" href="<?= \Vroum\Support\View::escape($emptyAction[1]) ?>"><?= \Vroum\Support\View::escape($emptyAction[0]) ?></a>
+        <?php endif; ?>
     </div>
 <?php else: ?>
     <div class="table-responsive card shadow-sm">
@@ -263,7 +303,7 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
                         <td class="text-end"><?= \Vroum\Support\Money::format((int) $record['total_ariary']) ?></td>
                     <?php endif; ?>
                     <td class="text-nowrap">
-                        <a class="btn btn-sm btn-outline-secondary"
+                        <a class="btn btn-sm btn-secondary"
                            href="<?= \Vroum\Support\View::escape(\Vroum\Support\RecordListUrl::detailUrl(
                                $entity,
                                (int) $record['id'],
@@ -277,7 +317,7 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
                                 || in_array($record['status'], ['en_attente', 'confirmee'], true));
                         ?>
                         <?php if ($rowCanModify): ?>
-                            <a class="btn btn-sm btn-outline-primary"
+                            <a class="btn btn-sm btn-secondary"
                                href="<?= $definition['prefix'] ?>/<?= (int) $record['id'] ?>/edit">Modifier</a>
                         <?php endif; ?>
                         <?php if ($entity === 'orders'
@@ -287,7 +327,7 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
                                   action="/commandes/<?= (int) $record['id'] ?>/terminer"
                                   onsubmit="return confirm('Terminer cette réservation et libérer ses voitures ?')">
                                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                                <button class="btn btn-sm btn-outline-success" type="submit">Terminer</button>
+                                <button class="btn btn-sm btn-secondary" type="submit" data-loading="Clôture en cours…">Terminer</button>
                             </form>
                         <?php endif; ?>
                         <?php if ($canDelete): ?>
@@ -295,7 +335,7 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
                                   action="<?= $definition['prefix'] ?>/<?= (int) $record['id'] ?>/delete"
                                   onsubmit="return confirm('Placer cet élément dans la corbeille ?')">
                                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                                <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>
+                                <button class="btn btn-sm btn-danger" type="submit" data-loading="Suppression en cours…">Supprimer</button>
                             </form>
                         <?php endif; ?>
                     </td>

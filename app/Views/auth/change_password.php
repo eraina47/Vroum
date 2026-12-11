@@ -31,9 +31,9 @@
                        type="password" minlength="12" maxlength="128"
                        autocomplete="new-password" required>
             </div>
-            <button class="btn btn-primary" type="submit">Enregistrer</button>
+            <button class="btn btn-primary" type="submit" data-loading="Enregistrement du mot de passe en cours…">Enregistrer</button>
             <?php if (!$forced): ?>
-                <a class="btn btn-link" href="/profil">Annuler</a>
+                <a class="btn btn-secondary" href="/profil">Annuler</a>
             <?php endif; ?>
         </form>
     </div>

@@ -20,7 +20,7 @@
                 <input class="form-control" id="password" name="password" type="password"
                        autocomplete="current-password" required>
             </div>
-            <button class="btn btn-primary w-100" type="submit">Se connecter</button>
+            <button class="btn btn-primary w-100" type="submit" data-loading="Connexion en cours…">Se connecter</button>
         </form>
         <p class="mt-3 mb-0 text-center">
             <a href="/forgot-password">Mot de passe oublié ?</a>

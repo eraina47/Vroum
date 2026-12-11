@@ -18,6 +18,7 @@
     <link href="/css/vroum.css" rel="stylesheet">
 </head>
 <body>
+<a class="skip-link" href="#contenu">Aller au contenu</a>
 <?php
 $isAuthenticated = is_array($currentUser ?? null);
 $currentRole = $isAuthenticated ? ($currentUser['role'] ?? null) : null;
@@ -60,7 +61,7 @@ $can = static fn (string $permission): bool => \Vroum\Support\Permissions::allow
                     <?php endif; ?>
                 </div>
                 <div class="nav-actions d-flex align-items-lg-center gap-2">
-                    <button class="btn-ghost" type="button" data-bs-toggle="collapse" data-bs-target="#settingsPanel"
+                    <button class="btn btn-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#settingsPanel"
                             aria-expanded="false" aria-controls="settingsPanel">
                         Paramètres
                     </button>
@@ -71,11 +72,11 @@ $can = static fn (string $permission): bool => \Vroum\Support\Permissions::allow
                         </span>
                         <form class="d-flex m-0" method="post" action="/logout">
                             <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                            <button class="btn-ghost" type="submit">Se déconnecter</button>
+                            <button class="btn btn-secondary" type="submit" data-loading="Déconnexion en cours…">Se déconnecter</button>
                         </form>
                     <?php else: ?>
-                        <a class="btn-ghost" href="/login">Connexion</a>
-                        <a class="btn-cta" href="/register">Créer un compte</a>
+                        <a class="btn btn-secondary" href="/login">Connexion</a>
+                        <a class="btn btn-primary" href="/register">Créer un compte</a>
                     <?php endif; ?>
                 </div>
             </div>
@@ -98,7 +99,7 @@ $can = static fn (string $permission): bool => \Vroum\Support\Permissions::allow
                     <a class="nav-link" href="/admin/journal">Journal d’audit</a>
                 <?php endif; ?>
                 <span class="spacer"></span>
-                <button class="theme-toggle" type="button" id="themeToggle" aria-label="Changer le thème">
+                <button class="btn btn-secondary theme-toggle" type="button" id="themeToggle">
                     <span data-theme-label>Mode sombre</span>
                 </button>
             </div>
@@ -106,14 +107,14 @@ $can = static fn (string $permission): bool => \Vroum\Support\Permissions::allow
     </div>
 </header>
 
-<main class="container py-4">
+<main class="container py-4" id="contenu" tabindex="-1">
     <?php if ($isAuthenticated && empty($currentUser['email_verified_at'])): ?>
         <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3" role="status">
             <span>Vérifiez votre adresse e-mail pour pouvoir créer une réservation.</span>
             <form method="post" action="/renvoyer-verification" class="d-flex gap-2">
                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                 <input type="hidden" name="email" value="<?= \Vroum\Support\View::escape($currentUser['email'] ?? '') ?>">
-                <button class="btn btn-sm btn-outline-dark" type="submit">Renvoyer</button>
+                <button class="btn btn-sm btn-secondary" type="submit" data-loading="Envoi de l’e-mail en cours…">Renvoyer</button>
             </form>
         </div>
     <?php endif; ?>

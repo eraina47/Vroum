@@ -196,13 +196,13 @@ try {
     // 4. Tous les formulaires POST sont couverts par le script d'envoi -------------------------
     echo "\nIndicateur d’envoi (public/js/vroum.js)\n";
     $js = (string) file_get_contents($root . '/public/js/vroum.js');
-    check(str_contains($js, 'Envoi en cours…') && str_contains($js, "document.addEventListener('submit'"), 'vroum.js : écouteur « submit » global avec le texte « Envoi en cours… »');
+    check(str_contains($js, 'dataset.loading') && str_contains($js, "document.addEventListener('submit'"), 'vroum.js : écouteur « submit » global qui affiche le message data-loading');
     check(str_contains($js, "form.method.toLowerCase() !== 'post'"), 'vroum.js : ne concerne que les formulaires POST');
     check(str_contains($js, 'event.defaultPrevented'), 'vroum.js : un envoi annulé (confirm) ne bloque pas le bouton');
     check(str_contains($js, "addEventListener('pageshow'"), 'vroum.js : le bouton est débloqué au retour arrière (cache du navigateur)');
     $layout = (string) file_get_contents($root . '/app/Views/layout.php');
     check(str_contains($layout, '/js/vroum.js'), 'le gabarit charge vroum.js sur toutes les pages');
-    $inline = shell_exec('grep -rln "Envoi en cours" ' . escapeshellarg($root . '/app/Views') . ' 2>/dev/null');
+    $inline = shell_exec('grep -rln "\.disabled = true" ' . escapeshellarg($root . '/app/Views') . ' 2>/dev/null');
     check(trim((string) $inline) === '', 'plus aucun blocage de bouton écrit à la main dans les vues (un seul mécanisme)');
     $pages = ['/login', '/register', '/forgot-password'];
     $postForms = 0;

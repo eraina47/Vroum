@@ -19,7 +19,7 @@ $rentalDays = $entity === 'orders'
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h2 mb-0"><?= \Vroum\Support\View::escape($title) ?></h1>
-    <a class="btn btn-outline-secondary"
+    <a class="btn btn-secondary"
        href="<?= \Vroum\Support\View::escape($backUrl ?? $returnUrl ?? $prefix) ?>">Retour à la liste</a>
 </div>
 <section class="card shadow-sm">
@@ -114,13 +114,13 @@ $rentalDays = $entity === 'orders'
                 <form method="post" action="/commandes/<?= (int) $record['id'] ?>/decision">
                     <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                     <input type="hidden" name="decision" value="confirm">
-                    <button class="btn btn-success" type="submit">Confirmer</button>
+                    <button class="btn btn-primary" type="submit" data-loading="Confirmation en cours…">Confirmer</button>
                 </form>
                 <form method="post" action="/commandes/<?= (int) $record['id'] ?>/decision"
                       onsubmit="return confirm('Refuser cette réservation ?')">
                     <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                     <input type="hidden" name="decision" value="refuse">
-                    <button class="btn btn-danger" type="submit">Refuser</button>
+                    <button class="btn btn-danger" type="submit" data-loading="Refus en cours…">Refuser</button>
                 </form>
             </div>
         <?php endif; ?>
@@ -131,7 +131,7 @@ $rentalDays = $entity === 'orders'
                   action="/commandes/<?= (int) $record['id'] ?>/terminer"
                   onsubmit="return confirm('Terminer cette réservation et libérer ses voitures ?')">
                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                <button class="btn btn-success" type="submit">Terminer</button>
+                <button class="btn btn-primary" type="submit" data-loading="Clôture en cours…">Terminer</button>
             </form>
         <?php endif; ?>
         <?php if ($canModify): ?>
@@ -141,7 +141,7 @@ $rentalDays = $entity === 'orders'
             <form class="d-inline" method="post" action="<?= $prefix ?>/<?= (int) $record['id'] ?>/delete"
                   onsubmit="return confirm('Placer cet élément dans la corbeille ?')">
                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                <button class="btn btn-outline-danger" type="submit">Supprimer</button>
+                <button class="btn btn-danger" type="submit" data-loading="Suppression en cours…">Supprimer</button>
             </form>
         <?php endif; ?>
     </div>

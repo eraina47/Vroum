@@ -36,7 +36,7 @@ $emailInput = is_string($formValues['email'] ?? null) ? $formValues['email'] : '
                 </select>
                 <div class="form-text">Cette préférence est enregistrée sur votre compte et conservée après déconnexion.</div>
             </div>
-            <button class="btn btn-primary" type="submit">Enregistrer le profil</button>
+            <button class="btn btn-primary" type="submit" data-loading="Enregistrement du profil en cours…">Enregistrer le profil</button>
         </form>
 
         <hr>
@@ -61,7 +61,7 @@ $emailInput = is_string($formValues['email'] ?? null) ? $formValues['email'] : '
                 <input class="form-control" id="email_current_password" name="current_password"
                        type="password" autocomplete="current-password" required>
             </div>
-            <button class="btn btn-outline-primary" type="submit">Envoyer un lien de confirmation</button>
+            <button class="btn btn-secondary" type="submit" data-loading="Envoi du lien en cours…">Envoyer un lien de confirmation</button>
         </form>
 
         <hr>
@@ -75,7 +75,7 @@ $emailInput = is_string($formValues['email'] ?? null) ? $formValues['email'] : '
         <?php endif; ?>
         <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-            <button class="btn btn-outline-secondary" type="submit">Se déconnecter</button>
+            <button class="btn btn-secondary" type="submit" data-loading="Déconnexion en cours…">Se déconnecter</button>
         </form>
     </div>
 </section>

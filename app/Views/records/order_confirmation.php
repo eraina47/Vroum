@@ -7,6 +7,6 @@
             <strong><?= \Vroum\Support\View::escape($reference) ?></strong>
         </p>
         <a class="btn btn-primary" href="/commandes/<?= (int) $orderId ?>">Voir la réservation</a>
-        <a class="btn btn-outline-secondary" href="/accueil">Retour à l’accueil</a>
+        <a class="btn btn-secondary" href="/accueil">Retour à l’accueil</a>
     </div>
 </section>

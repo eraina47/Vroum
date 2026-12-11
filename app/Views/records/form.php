@@ -59,8 +59,8 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                     <input class="form-control" id="address" name="address" maxlength="500"
                            value="<?= \Vroum\Support\View::escape($values['address'] ?? '') ?>">
                 </div>
-                <div class="col-12"><button class="btn btn-primary" type="submit">Enregistrer</button>
-                    <a class="btn btn-outline-secondary" href="/clients">Annuler</a></div>
+                <div class="col-12"><button class="btn btn-primary" type="submit" data-loading="Enregistrement en cours…">Enregistrer</button>
+                    <a class="btn btn-secondary" href="/clients">Annuler</a></div>
             </form>
         <?php elseif ($entity === 'products'): ?>
             <?php if (empty($categories)): ?>
@@ -124,8 +124,8 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                     <textarea class="form-control<?= $invalid('description') ?>" id="description" name="description" maxlength="2000" rows="3"<?= $aria('description') ?>><?= \Vroum\Support\View::escape($values['description'] ?? '') ?></textarea>
                     <?php $fieldFeedback('description'); ?>
                 </div>
-                <div class="col-12"><button class="btn btn-primary" type="submit" <?= empty($categories) ? 'disabled' : '' ?>>Enregistrer</button>
-                    <a class="btn btn-outline-secondary" href="<?= \Vroum\Support\View::escape($isNew ? '/produits' : '/produits/' . (int) $recordId) ?>">Annuler</a></div>
+                <div class="col-12"><button class="btn btn-primary" type="submit" data-loading="Enregistrement en cours…" <?= empty($categories) ? 'disabled' : '' ?>>Enregistrer</button>
+                    <a class="btn btn-secondary" href="<?= \Vroum\Support\View::escape($isNew ? '/produits' : '/produits/' . (int) $recordId) ?>">Annuler</a></div>
             </form>
         <?php else: ?>
             <?php if ($isNew): ?>
@@ -301,7 +301,7 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                         </div>
                     </div>
                     <div class="col-12">
-                        <section class="card bg-light" aria-labelledby="reservation-summary-title" aria-live="polite">
+                        <section class="card summary-card" aria-labelledby="reservation-summary-title" aria-live="polite">
                             <div class="card-body">
                                 <h2 class="h5" id="reservation-summary-title">Récapitulatif</h2>
                                 <dl class="row mb-0">
@@ -320,9 +320,9 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                         </section>
                     </div>
                     <div class="col-12">
-                        <button class="btn btn-primary" type="submit" id="reservation-submit"
+                        <button class="btn btn-primary" type="submit" data-loading="Réservation en cours…" id="reservation-submit"
                             <?= $isDisabled ? 'disabled' : '' ?>>Créer une réservation</button>
-                        <a class="btn btn-outline-secondary" href="/commandes">Annuler</a>
+                        <a class="btn btn-secondary" href="/commandes">Annuler</a>
                     </div>
                 </form>
                 <script>
@@ -405,9 +405,7 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                                 duplicateError.scrollIntoView({ behavior: 'smooth', block: 'center' });
                                 return;
                             }
-                            const submit = document.getElementById('reservation-submit');
-                            submit.disabled = true;
-                            submit.textContent = 'Envoi en cours…';
+                            // Le blocage du bouton pendant l’envoi est géré par vroum.js (tous les formulaires POST).
                         });
                         updateSummary();
                     })();
@@ -480,8 +478,8 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                             <?php $fieldFeedback('status'); ?>
                         </div>
                     <?php endif; ?>
-                    <div class="col-12"><button class="btn btn-primary" type="submit">Enregistrer</button>
-                        <a class="btn btn-outline-secondary" href="<?= \Vroum\Support\View::escape('/commandes/' . (int) $recordId) ?>">Annuler</a></div>
+                    <div class="col-12"><button class="btn btn-primary" type="submit" data-loading="Enregistrement en cours…">Enregistrer</button>
+                        <a class="btn btn-secondary" href="<?= \Vroum\Support\View::escape('/commandes/' . (int) $recordId) ?>">Annuler</a></div>
                 </form>
             <?php endif; ?>
         <?php endif; ?>

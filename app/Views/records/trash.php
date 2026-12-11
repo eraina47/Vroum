@@ -4,7 +4,10 @@ $canPurge = $canPurge ?? false;
 ?>
 <h1 class="h2 mb-3">Corbeille</h1>
 <?php if ($records === []): ?>
-    <div class="alert alert-secondary" role="status">La corbeille est vide.</div>
+    <div class="alert alert-secondary" role="status">
+        <strong>La corbeille est vide.</strong>
+        Les clients, véhicules et réservations supprimés apparaîtront ici et pourront être restaurés.
+    </div>
 <?php else: ?>
     <div class="table-responsive card shadow-sm">
         <table class="table align-middle mb-0">
@@ -25,7 +28,7 @@ $canPurge = $canPurge ?? false;
                     <td>
                         <form method="post" action="<?= $prefixes[$record['entity']] ?>/<?= (int) $record['id'] ?>/restore">
                             <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
-                            <button class="btn btn-sm btn-outline-primary" type="submit">Restaurer</button>
+                            <button class="btn btn-sm btn-secondary" type="submit" data-loading="Restauration en cours…">Restaurer</button>
                         </form>
                         <?php if ($canPurge): ?>
                             <form class="d-inline" method="post"
@@ -34,7 +37,7 @@ $canPurge = $canPurge ?? false;
                                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                                 <input type="hidden" name="confirm_irreversible" value="1">
                                 <input type="hidden" name="confirmation" value="SUPPRIMER">
-                                <button class="btn btn-sm btn-danger" type="submit">Supprimer</button>
+                                <button class="btn btn-sm btn-danger" type="submit" data-loading="Suppression définitive en cours…">Supprimer</button>
                             </form>
                         <?php endif; ?>
                     </td>
