@@ -15,6 +15,7 @@ use Vroum\Services\AuditLogService;
 final class RecordRepository
 {
     private readonly AuditLogService $audit;
+    private bool $inImmediateTransaction = false;
 
     public function __construct(private readonly PDO $pdo, ?AuditLogService $audit = null)
     {
@@ -557,7 +558,9 @@ final class RecordRepository
             return true;
         };
 
-        return $this->pdo->inTransaction() ? $update() : $this->transaction($update);
+        return $this->pdo->inTransaction() || $this->inImmediateTransaction
+            ? $update()
+            : $this->transaction($update);
     }
 
     public function activeOrdersForProductOnDate(int $productId, string $today): array
@@ -582,25 +585,112 @@ final class RecordRepository
         return $statement->fetchAll();
     }
 
-    public function setOrderStatusById(int $id, string $status, ?int $actorId = null): bool
+    /** Statut actuel d'une réservation ; avec $ownerId, seulement si elle appartient à ce client. */
+    public function orderStatus(int $id, ?int $ownerId): ?string
     {
-        return $this->transaction(function () use ($id, $status, $actorId): bool {
-            $statement = $this->pdo->prepare(
-                'UPDATE "order"
-                 SET status = :status, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
-                 WHERE id = :id AND supprime_le IS NULL'
-            );
-            $statement->execute([':status' => $status, ':id' => $id]);
-            if ($statement->rowCount() !== 1) {
-                return false;
-            }
-            $this->audit->record($actorId, 'order', $id, 'updated');
+        $statement = $this->pdo->prepare(
+            'SELECT o.status FROM "order" o
+             JOIN customer c ON c.id = o.customer_id
+             WHERE o.id = :id AND o.supprime_le IS NULL'
+            . ($ownerId === null
+                ? ''
+                : ' AND c.user_id = :owner_id AND c.supprime_le IS NULL AND o.customer_hidden_at IS NULL')
+        );
+        $parameters = [':id' => $id];
+        if ($ownerId !== null) {
+            $parameters[':owner_id'] = $ownerId;
+        }
+        $statement->execute($parameters);
+        $status = $statement->fetchColumn();
 
-            return true;
-        });
+        return $status === false ? null : (string) $status;
     }
 
-    public function releaseVehicleReservations(int $productId, ?int $actorId = null): void
+    /**
+     * Écrit le nouveau statut et la ligne d'historique. À appeler uniquement depuis
+     * RecordService::changeOrderStatus(), qui vérifie la transition et ouvre la transaction.
+     */
+    public function writeOrderStatus(int $id, string $oldStatus, string $newStatus, ?int $actorId): void
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE "order"
+             SET status = :new_status, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+             WHERE id = :id AND status = :old_status AND supprime_le IS NULL'
+        );
+        $statement->execute([':new_status' => $newStatus, ':old_status' => $oldStatus, ':id' => $id]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('Le statut de la réservation n’a pas pu être modifié.');
+        }
+        $this->pdo->prepare(
+            'INSERT INTO order_status_history (order_id, old_status, new_status, changed_by_user_id)
+             VALUES (:order_id, :old_status, :new_status, :user_id)'
+        )->execute([
+            ':order_id' => $id,
+            ':old_status' => $oldStatus,
+            ':new_status' => $newStatus,
+            ':user_id' => $actorId,
+        ]);
+        $this->audit->record($actorId, 'order', $id, 'updated');
+    }
+
+    public function orderStatusHistory(int $orderId): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT h.old_status, h.new_status, h.changed_at, u.display_name AS author_name
+             FROM order_status_history h
+             LEFT JOIN "user" u ON u.id = h.changed_by_user_id
+             WHERE h.order_id = :order_id
+             ORDER BY h.changed_at, h.id'
+        );
+        $statement->execute([':order_id' => $orderId]);
+
+        return $statement->fetchAll();
+    }
+
+    /** Effets d'une réservation terminée : voitures libérées et réservation masquée au client. */
+    public function releaseCompletedOrder(int $id, ?int $actorId): void
+    {
+        $vehicles = $this->pdo->prepare(
+            'SELECT product.id
+             FROM order_line
+             JOIN product ON product.id = order_line.product_id
+             WHERE order_line.order_id = :order_id
+               AND order_line.released_at IS NULL
+               AND product.supprime_le IS NULL
+               AND product.status <> \'disponible\''
+        );
+        $vehicles->execute([':order_id' => $id]);
+        $changedVehicleIds = array_map('intval', $vehicles->fetchAll(PDO::FETCH_COLUMN));
+
+        foreach ($changedVehicleIds as $productId) {
+            $this->pdo->prepare('UPDATE product SET status = \'disponible\' WHERE id = :id')
+                ->execute([':id' => $productId]);
+            $this->audit->record($actorId, 'product', $productId, 'updated');
+        }
+        $this->pdo->prepare(
+            'UPDATE order_line
+             SET released_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
+             WHERE order_id = :order_id AND released_at IS NULL'
+        )->execute([':order_id' => $id]);
+        $this->hideOrderFromCustomer($id);
+    }
+
+    public function hideOrderFromCustomer(int $id): void
+    {
+        $this->pdo->prepare(
+            'UPDATE "order"
+             SET customer_hidden_at = COALESCE(customer_hidden_at, strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\'))
+             WHERE id = :id'
+        )->execute([':id' => $id]);
+    }
+
+    /**
+     * Libère un véhicule dans les réservations actives. Retourne les réservations qui n'ont plus
+     * aucune voiture : leur statut doit alors être changé par le service.
+     *
+     * @return int[]
+     */
+    public function releaseVehicleReservations(int $productId): array
     {
         $release = $this->pdo->prepare(
             'UPDATE order_line
@@ -631,102 +721,8 @@ final class RecordRepository
                )'
         );
         $affectedOrders->execute([':product_id' => $productId]);
-        $affectedOrderIds = array_map('intval', $affectedOrders->fetchAll(PDO::FETCH_COLUMN));
-        $this->pdo->prepare(
-            'UPDATE "order"
-             SET customer_hidden_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\'),
-                 status = CASE WHEN status = \'en_attente\' THEN \'annulee\' ELSE \'terminee\' END,
-                 updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
-             WHERE supprime_le IS NULL
-               AND customer_hidden_at IS NULL
-               AND status IN (\'en_attente\', \'confirmee\', \'en_cours\')
-               AND NOT EXISTS (
-                   SELECT 1 FROM order_line
-                   WHERE order_line.order_id = "order".id
-                     AND order_line.released_at IS NULL
-               )
-               AND EXISTS (
-                   SELECT 1 FROM order_line
-                   WHERE order_line.order_id = "order".id
-                     AND order_line.product_id = :product_id
-               )'
-        )->execute([':product_id' => $productId]);
-        foreach ($affectedOrderIds as $orderId) {
-            $this->audit->record($actorId, 'order', $orderId, 'updated');
-        }
-    }
 
-    public function completeOrder(int $id, ?int $ownerId, ?int $actorId = null): bool
-    {
-        $transactionStarted = false;
-        try {
-            $this->pdo->exec('BEGIN IMMEDIATE');
-            $transactionStarted = true;
-
-            $order = $this->find('orders', $id, $ownerId);
-            if ($order === null || !in_array($order['status'], ['en_attente', 'confirmee', 'en_cours'], true)) {
-                $this->pdo->exec('ROLLBACK');
-                $transactionStarted = false;
-
-                return false;
-            }
-
-            $releaseLines = $this->pdo->prepare(
-                'UPDATE order_line
-                 SET released_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
-                 WHERE order_id = :order_id AND released_at IS NULL'
-            );
-            $releaseLines->execute([':order_id' => $id]);
-
-            $vehiclesToMarkAvailable = $this->pdo->prepare(
-                'SELECT DISTINCT product.id
-                 FROM product
-                 JOIN order_line ON order_line.product_id = product.id
-                 WHERE order_line.order_id = :order_id
-                   AND product.supprime_le IS NULL
-                   AND product.status <> \'disponible\''
-            );
-            $vehiclesToMarkAvailable->execute([':order_id' => $id]);
-            $changedVehicleIds = array_map('intval', $vehiclesToMarkAvailable->fetchAll(PDO::FETCH_COLUMN));
-            $makeVehiclesAvailable = $this->pdo->prepare(
-                'UPDATE product
-                 SET status = \'disponible\'
-                 WHERE supprime_le IS NULL
-                   AND id IN (
-                       SELECT product_id FROM order_line WHERE order_id = :order_id
-                   )'
-            );
-            $makeVehiclesAvailable->execute([':order_id' => $id]);
-
-            $update = $this->pdo->prepare(
-                'UPDATE "order"
-                 SET status = \'terminee\',
-                     customer_hidden_at = COALESCE(
-                         customer_hidden_at,
-                         strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
-                     ),
-                     updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
-                 WHERE id = :id AND supprime_le IS NULL'
-            );
-            $update->execute([':id' => $id]);
-            if ($update->rowCount() !== 1) {
-                throw new RuntimeException('La réservation n’a pas pu être terminée.');
-            }
-
-            $this->audit->record($actorId, 'order', $id, 'updated');
-            foreach ($changedVehicleIds as $productId) {
-                $this->audit->record($actorId, 'product', $productId, 'updated');
-            }
-            $this->pdo->exec('COMMIT');
-            $transactionStarted = false;
-
-            return true;
-        } catch (\Throwable $exception) {
-            if ($transactionStarted) {
-                $this->pdo->exec('ROLLBACK');
-            }
-            throw $exception;
-        }
+        return array_map('intval', $affectedOrders->fetchAll(PDO::FETCH_COLUMN));
     }
 
     public function transaction(callable $callback): mixed
@@ -740,6 +736,29 @@ final class RecordRepository
         } catch (\Throwable $exception) {
             $this->pdo->rollBack();
             throw $exception;
+        }
+    }
+
+    /**
+     * Transaction BEGIN IMMEDIATE réutilisable : un appel imbriqué rejoint la transaction en cours.
+     */
+    public function immediateTransaction(callable $callback): mixed
+    {
+        if ($this->inImmediateTransaction) {
+            return $callback();
+        }
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->inImmediateTransaction = true;
+        try {
+            $result = $callback();
+            $this->pdo->exec('COMMIT');
+
+            return $result;
+        } catch (\Throwable $exception) {
+            $this->pdo->exec('ROLLBACK');
+            throw $exception;
+        } finally {
+            $this->inImmediateTransaction = false;
         }
     }
 
@@ -991,39 +1010,31 @@ final class RecordRepository
     }
 
     /**
-     * Modifie une réservation dans une transaction (BEGIN IMMEDIATE) : la lecture de l'état
-     * actuel, le contrôle de disponibilité fait par $resolve et l'écriture ne peuvent pas être
+     * Modifie les dates et les lieux d'une réservation (jamais le statut) dans une transaction : la
+     * lecture de l'état actuel, le contrôle fait par $resolve et l'écriture ne peuvent pas être
      * séparés par une autre écriture. $resolve reçoit la réservation actuelle (avec ses lignes)
      * et retourne les nouvelles valeurs ; s'il lève une exception, rien n'est écrit.
      *
-     * @param callable(array): array{status: string, pickup_date: string, return_date: string,
-     *     pickup_location: string, return_location: string} $resolve
+     * @param callable(array): array{pickup_date: string, return_date: string,
+     *     pickup_location: string, return_location: string, audit?: bool} $resolve
      */
     public function updateOrder(int $id, ?int $ownerId, callable $resolve, ?int $actorId = null): bool
     {
-        $transactionStarted = false;
-        try {
-            $this->pdo->exec('BEGIN IMMEDIATE');
-            $transactionStarted = true;
-
+        return $this->immediateTransaction(function () use ($id, $ownerId, $resolve, $actorId): bool {
             $current = $this->find('orders', $id, $ownerId);
             if ($current === null) {
-                $this->pdo->exec('ROLLBACK');
-                $transactionStarted = false;
-
                 return false;
             }
 
             $changes = $resolve($current);
             $statement = $this->pdo->prepare(
                 'UPDATE "order"
-                 SET status = :status, pickup_date = :pickup_date, return_date = :return_date,
+                 SET pickup_date = :pickup_date, return_date = :return_date,
                      pickup_location = :pickup_location, return_location = :return_location,
                      updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
                  WHERE id = :id AND supprime_le IS NULL'
             );
             $statement->execute([
-                ':status' => $changes['status'],
                 ':pickup_date' => $changes['pickup_date'],
                 ':return_date' => $changes['return_date'],
                 ':pickup_location' => $changes['pickup_location'],
@@ -1042,42 +1053,10 @@ final class RecordRepository
                  WHERE id = :id'
             )->execute([':order_id' => $id, ':id' => $id]);
 
-            $this->audit->record($actorId, 'order', $id, 'updated');
-            $this->pdo->exec('COMMIT');
-            $transactionStarted = false;
-
-            return true;
-        } catch (\Throwable $exception) {
-            if ($transactionStarted) {
-                $this->pdo->exec('ROLLBACK');
+            // Quand le statut change aussi, writeOrderStatus() journalise : pas de doublon.
+            if ($changes['audit'] ?? true) {
+                $this->audit->record($actorId, 'order', $id, 'updated');
             }
-            throw $exception;
-        }
-    }
-
-    public function updateOrderStatus(int $id, string $status, ?int $ownerId, ?int $actorId = null): bool
-    {
-        return $this->transaction(function () use ($id, $status, $ownerId, $actorId): bool {
-            $statement = $this->pdo->prepare(
-                'UPDATE "order"
-                 SET status = :status, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\')
-                 WHERE id = :id AND supprime_le IS NULL'
-                 . ($ownerId === null
-                    ? ''
-                    : ' AND EXISTS (
-                        SELECT 1 FROM customer c
-                        WHERE c.id = "order".customer_id AND c.user_id = :owner_id
-                     )')
-            );
-            $parameters = [':status' => $status, ':id' => $id];
-            if ($ownerId !== null) {
-                $parameters[':owner_id'] = $ownerId;
-            }
-            $statement->execute($parameters);
-            if ($statement->rowCount() !== 1) {
-                return false;
-            }
-            $this->audit->record($actorId, 'order', $id, 'updated');
 
             return true;
         });

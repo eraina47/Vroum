@@ -321,13 +321,23 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
                                href="<?= $definition['prefix'] ?>/<?= (int) $record['id'] ?>/edit">Modifier</a>
                         <?php endif; ?>
                         <?php if ($entity === 'orders'
-                            && $canModify
-                            && in_array($record['status'], ['en_attente', 'confirmee', 'en_cours'], true)): ?>
+                            && $record['status'] === 'en_cours'
+                            && \Vroum\Support\Permissions::canAccessAllRecords($role)): ?>
                             <form class="d-inline" method="post"
                                   action="/commandes/<?= (int) $record['id'] ?>/terminer"
                                   onsubmit="return confirm('Terminer cette réservation et libérer ses voitures ?')">
                                 <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
                                 <button class="btn btn-sm btn-secondary" type="submit" data-loading="Clôture en cours…">Terminer</button>
+                            </form>
+                        <?php endif; ?>
+                        <?php if ($entity === 'orders'
+                            && $role === 'utilisateur'
+                            && $record['status'] === 'en_attente'): ?>
+                            <form class="d-inline" method="post"
+                                  action="/commandes/<?= (int) $record['id'] ?>/annuler"
+                                  onsubmit="return confirm('Annuler cette réservation ?')">
+                                <input type="hidden" name="_csrf" value="<?= \Vroum\Support\View::escape($csrfToken) ?>">
+                                <button class="btn btn-sm btn-secondary" type="submit" data-loading="Annulation en cours…">Annuler la réservation</button>
                             </form>
                         <?php endif; ?>
                         <?php if ($canDelete): ?>

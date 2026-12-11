@@ -108,6 +108,9 @@ function migrate_database(PDO $pdo): void
     $reservationPricingMigration = require __DIR__ . DIRECTORY_SEPARATOR
         . 'migrations' . DIRECTORY_SEPARATOR . '20261208_reservation_pricing.php';
     $reservationPricingMigration($pdo);
+    $statusHistoryMigration = require __DIR__ . DIRECTORY_SEPARATOR
+        . 'migrations' . DIRECTORY_SEPARATOR . '20261211_order_status_history.php';
+    $statusHistoryMigration($pdo);
 
     $addColumnIfMissing = static function (string $table, string $column, string $sql) use ($pdo): void {
         $tableName = trim($table, '"');

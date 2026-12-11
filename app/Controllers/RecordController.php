@@ -9,6 +9,7 @@ use Vroum\Services\RecordService;
 use Vroum\Support\Csrf;
 use Vroum\Support\FieldValidationException;
 use Vroum\Support\FlashMessage;
+use Vroum\Support\ForbiddenStatusChangeException;
 use Vroum\Support\HttpErrorResponder;
 use Vroum\Support\Permissions;
 use Vroum\Support\TrashActionRefusedException;
@@ -110,6 +111,9 @@ final class RecordController
 
         try {
             $updated = $this->records->update($entity, (int) $id, $_POST, $this->currentUser());
+        } catch (ForbiddenStatusChangeException) {
+            HttpErrorResponder::forbidden();
+            return;
         } catch (InvalidArgumentException $exception) {
             \Flight::response()->status(422);
             $fieldErrors = $exception instanceof FieldValidationException
