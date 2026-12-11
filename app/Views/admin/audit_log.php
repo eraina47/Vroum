@@ -71,7 +71,10 @@ $query = array_filter($filters, static fn (mixed $value): bool => $value !== '' 
 
         <p><?= (int) $total ?> événement(s) — page <?= (int) $page ?> sur <?= (int) $pages ?></p>
         <?php if ($entries === []): ?>
-            <p class="text-muted">Aucun événement pour ces filtres.</p>
+            <p class="text-muted">
+                Aucun événement pour ces filtres. Élargissez la période ou
+                <a href="/admin/journal">réinitialisez les filtres</a>.
+            </p>
         <?php else: ?>
             <div class="table-responsive">
                 <table class="table table-striped align-middle">

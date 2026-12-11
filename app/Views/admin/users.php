@@ -10,7 +10,7 @@
         <p><a href="/profil">Retour au compte</a></p>
         <?php if ($users === []): ?>
             <?php
-            $feedback = ['state' => 'empty', 'message' => 'Aucun compte à afficher.'];
+            $feedback = ['state' => 'empty', 'message' => 'Aucun compte pour le moment. Les comptes apparaîtront ici après les inscriptions.'];
             require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'feedback.php';
             ?>
         <?php else: ?>

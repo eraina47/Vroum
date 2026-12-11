@@ -316,7 +316,11 @@ final class AuthController
             return;
         }
         $state = $this->auth->verifyEmail($token);
-        \Flight::response()->status($state === 'verified' ? 200 : ($state === 'expired_token' ? 410 : 400));
+        if ($state === 'verified') {
+            FlashMessage::set('success', 'Votre adresse e-mail est vérifiée. Vous pouvez réserver une voiture.');
+            $this->redirect(isset($_SESSION['user_id']) ? '/profil' : '/login');
+        }
+        \Flight::response()->status($state === 'expired_token' ? 410 : 400);
         View::render('auth/verify_email', ['title' => 'Vérifier l’adresse e-mail', 'token' => $token, 'state' => $state]);
     }
 
@@ -354,6 +358,10 @@ final class AuthController
         }
 
         $result = $this->profile->confirmEmailChange($fields['token']);
+        if ($result === 'email_confirmed') {
+            FlashMessage::set('success', 'Votre nouvelle adresse e-mail est maintenant confirmée.');
+            $this->redirect('/profil');
+        }
         $messages = [
             'email_confirmed' => 'Votre nouvelle adresse e-mail est maintenant confirmée.',
             'expired_token' => 'Ce lien a expiré. Depuis votre profil, demandez un nouveau lien.',

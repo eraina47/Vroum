@@ -67,7 +67,9 @@ $links = [
     <div class="card-body">
         <h2 class="h5">Chiffre d’affaires par jour · <?= \Vroum\Support\View::escape($period->label()) ?></h2>
         <?php if (!$hasRevenue): ?>
-            <p class="text-muted mb-0">Aucun chiffre d’affaires sur cette période.</p>
+            <p class="text-muted mb-0">
+                Aucun chiffre d’affaires sur cette période. Choisissez une période plus large ci-dessus.
+            </p>
         <?php else: ?>
             <?php foreach ($dashboard['daily'] as $day): ?>
                 <?php $width = (int) round((int) $day['revenue_ariary'] * 100 / $maxRevenue); ?>

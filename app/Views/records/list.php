@@ -178,8 +178,48 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
     </div>
 </form>
 <?php if ($records === []): ?>
+    <?php
+    $hasActiveFilters = false;
+    foreach ($_GET as $filterName => $filterValue) {
+        if (!in_array($filterName, ['sort', 'direction', 'page'], true) && $filterValue !== '' && $filterValue !== []) {
+            $hasActiveFilters = true;
+        }
+    }
+    $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
+    $createHref = $definition['createUrl'] ?? $definition['prefix'] . '/new';
+    $emptyAction = null;
+    if ($hasActiveFilters) {
+        $emptyMessage = 'Aucun résultat pour ces critères.';
+        $emptyHint = 'Modifiez la recherche ou les filtres.';
+        $emptyAction = ['Réinitialiser les filtres', $listPath];
+    } elseif ($entity === 'orders' && !empty($isHistory)) {
+        $emptyMessage = 'Aucune réservation terminée ou annulée.';
+        $emptyHint = 'Elles apparaîtront ici une fois clôturées.';
+        $emptyAction = ['Voir les réservations en cours', '/commandes'];
+    } elseif ($entity === 'orders' && !$isManager) {
+        $emptyMessage = 'Aucune réservation.';
+        $emptyHint = 'Parcourez les voitures pour en réserver une.';
+        $emptyAction = ['Parcourir les voitures', '/accueil'];
+    } elseif ($entity === 'orders') {
+        $emptyMessage = 'Aucune réservation pour le moment.';
+        $emptyHint = 'Les demandes des clients apparaîtront ici dès qu’elles seront envoyées.';
+        $emptyAction = $canCreate ? ['Créer une réservation', $createHref] : null;
+    } elseif ($entity === 'customers') {
+        $emptyMessage = 'Aucun client enregistré.';
+        $emptyHint = $canCreate ? 'Créez le premier client pour commencer.' : 'Les clients apparaîtront ici après leur inscription.';
+        $emptyAction = $canCreate ? ['Créer un client', $createHref] : null;
+    } else {
+        $emptyMessage = 'Aucun véhicule enregistré.';
+        $emptyHint = $canCreate ? 'Ajoutez un véhicule pour le proposer à la location.' : 'Revenez plus tard.';
+        $emptyAction = $canCreate ? ['Créer un véhicule', $createHref] : null;
+    }
+    ?>
     <div class="alert alert-secondary" role="status">
-        Aucun résultat. Modifiez la recherche ou créez un <?= $definition['singular'] ?>.
+        <p class="mb-0"><strong><?= \Vroum\Support\View::escape($emptyMessage) ?></strong>
+            <?= \Vroum\Support\View::escape($emptyHint) ?></p>
+        <?php if ($emptyAction !== null): ?>
+            <a class="btn btn-sm btn-primary mt-2" href="<?= \Vroum\Support\View::escape($emptyAction[1]) ?>"><?= \Vroum\Support\View::escape($emptyAction[0]) ?></a>
+        <?php endif; ?>
     </div>
 <?php else: ?>
     <div class="table-responsive card shadow-sm">

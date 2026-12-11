@@ -120,9 +120,18 @@ $paginationUrl = static function (int $targetPage) use ($catalogPath, $queryPara
 <?php endif; ?>
 
 <?php if ($searchErrors === [] && $products === []): ?>
+    <?php
+    // $queryParams ne contient que les critères réellement saisis (plus le tri et la page).
+    $catalogHasFilters = array_diff(array_keys($queryParams), ['sort', 'page']) !== [];
+    ?>
     <div class="alert alert-secondary" role="status">
-        Aucune voiture ne correspond.
-        <a href="<?= $catalogPath ?>">Réinitialiser la recherche</a>
+        <?php if ($catalogHasFilters): ?>
+            <strong>Aucune voiture ne correspond.</strong>
+            Modifiez vos critères. <a href="<?= $catalogPath ?>">Réinitialiser la recherche</a>
+        <?php else: ?>
+            <strong>Aucune voiture n’est proposée pour le moment.</strong>
+            Revenez bientôt : le catalogue sera mis à jour.
+        <?php endif; ?>
     </div>
 <?php elseif ($products !== []): ?>
     <div class="row g-3">

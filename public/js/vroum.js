@@ -75,4 +75,56 @@
         });
         searchForm.addEventListener('submit', cancel);
     }
+
+    // 6. Formulaires POST : au clic, le bouton est bloqué et affiche « Envoi en cours… »
+    //    pour empêcher le double envoi. Un envoi annulé (confirm() refusé, contrôle
+    //    de saisie qui échoue) ne bloque rien. S'applique à TOUS les formulaires POST.
+    const SENDING_LABEL = 'Envoi en cours…';
+    const submitControls = (form) => [...form.elements].filter((el) => (
+        (el.tagName === 'BUTTON' && (el.type === 'submit')) || (el.tagName === 'INPUT' && el.type === 'submit')
+    ));
+    const lockForm = (form, submitter) => {
+        form.dataset.sending = '1';
+        form.setAttribute('aria-busy', 'true');
+        const controls = submitControls(form).filter((el) => !el.disabled);
+        const main = controls.includes(submitter) ? submitter : controls[0];
+        controls.forEach((el) => {
+            el.dataset.vroumLocked = '1';
+            if (el === main) {
+                el.dataset.vroumLabel = el.tagName === 'INPUT' ? el.value : el.innerHTML;
+                if (el.tagName === 'INPUT') el.value = SENDING_LABEL; else el.textContent = SENDING_LABEL;
+            }
+            el.disabled = true;
+        });
+    };
+    const unlockForm = (form) => {
+        delete form.dataset.sending;
+        form.removeAttribute('aria-busy');
+        submitControls(form).filter((el) => el.dataset.vroumLocked === '1').forEach((el) => {
+            if (el.dataset.vroumLabel !== undefined) {
+                if (el.tagName === 'INPUT') el.value = el.dataset.vroumLabel; else el.innerHTML = el.dataset.vroumLabel;
+            }
+            delete el.dataset.vroumLabel;
+            delete el.dataset.vroumLocked;
+            el.disabled = false;
+        });
+    };
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== 'post') return;
+        if (form.dataset.sending === '1') {
+            event.preventDefault(); // deuxième envoi pendant que le premier est en cours
+            return;
+        }
+        if (event.defaultPrevented) return; // annulé par un autre script ou par confirm()
+        // Désactivation différée d'un tick : le navigateur a alors déjà construit les données
+        // du formulaire (un bouton désactivé avant n'enverrait pas son name/value).
+        form.dataset.sending = '1';
+        setTimeout(() => lockForm(form, event.submitter), 0);
+    });
+    // Bouton « Retour » : une page restaurée depuis le cache du navigateur ne doit pas
+    // rester bloquée sur « Envoi en cours… ».
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) document.querySelectorAll('form[data-sending]').forEach(unlockForm);
+    });
 })();

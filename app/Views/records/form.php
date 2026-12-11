@@ -405,9 +405,7 @@ $isManager = \Vroum\Support\Permissions::canAccessAllRecords($role);
                                 duplicateError.scrollIntoView({ behavior: 'smooth', block: 'center' });
                                 return;
                             }
-                            const submit = document.getElementById('reservation-submit');
-                            submit.disabled = true;
-                            submit.textContent = 'Envoi en cours…';
+                            // Le blocage du bouton pendant l’envoi est géré par vroum.js (tous les formulaires POST).
                         });
                         updateSummary();
                     })();

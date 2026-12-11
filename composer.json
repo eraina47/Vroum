@@ -34,6 +34,7 @@
         "test:trash": "php tests/trash_routes_test.php",
         "test:dashboard": "php tests/dashboard_routes_test.php",
         "test:admin-users": "php tests/admin_users_routes_test.php",
-        "test:audit-log": "php tests/audit_log_routes_test.php"
+        "test:audit-log": "php tests/audit_log_routes_test.php",
+        "test:navigation": "php tests/navigation_test.php"
     }
 }

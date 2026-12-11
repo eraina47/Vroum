@@ -175,7 +175,7 @@ try {
     $result = $alice->request('POST', '/profil/email/confirmation', ['_csrf' => $csrf, 'token' => str_repeat('0', 64)]);
     check($result['status'] === 400 && $row($aliceId)['email'] === 'alice@test.example', 'jeton inconnu : refusé (400)');
     $result = $alice->request('POST', '/profil/email/confirmation', ['_csrf' => $csrf, 'token' => $token]);
-    check($result['status'] === 200 && $row($aliceId)['email'] === 'alice.nouvelle@test.example', 'POST de confirmation : la nouvelle adresse est enregistrée');
+    check($result['status'] === 303 && $result['location'] === '/profil' && $row($aliceId)['email'] === 'alice.nouvelle@test.example', 'POST de confirmation : adresse enregistrée puis redirection vers /profil (pas de renvoi de formulaire au rafraîchissement)');
     $result = $alice->request('POST', '/profil/email/confirmation', ['_csrf' => $csrf, 'token' => $token]);
     check($result['status'] === 400, 'le lien ne peut pas être réutilisé (400)');
 
