@@ -78,12 +78,14 @@ $periodLabels = ['jour' => 'Aujourd’hui', '7j' => '7 derniers jours', '30j' =>
 $activePeriod = $entity === 'orders' && is_string($_GET['periode'] ?? null) && isset($periodLabels[$_GET['periode']])
     ? $_GET['periode'] : null;
 $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) === '1';
+$lateOnly = $entity === 'orders' && ($_GET['retard'] ?? null) === '1';
 ?>
-<?php if ($activePeriod !== null || $excludeCancelled): ?>
+<?php if ($activePeriod !== null || $excludeCancelled || $lateOnly): ?>
     <p class="text-muted" data-active-filters>
         Filtres du tableau de bord :
         <?php if ($activePeriod !== null): ?><span class="badge text-bg-secondary"><?= \Vroum\Support\View::escape($periodLabels[$activePeriod]) ?></span><?php endif; ?>
         <?php if ($excludeCancelled): ?><span class="badge text-bg-secondary">Hors réservations annulées</span><?php endif; ?>
+        <?php if ($lateOnly): ?><span class="badge text-bg-secondary">En retard : voiture non rendue</span><?php endif; ?>
         <a href="<?= \Vroum\Support\View::escape($listPath) ?>">Tout afficher</a>
     </p>
 <?php endif; ?>
@@ -100,6 +102,9 @@ $excludeCancelled = $entity === 'orders' && ($_GET['exclure_annulees'] ?? null) 
     <?php endif; ?>
     <?php if ($excludeCancelled): ?>
         <input type="hidden" name="exclure_annulees" value="1">
+    <?php endif; ?>
+    <?php if ($lateOnly): ?>
+        <input type="hidden" name="retard" value="1">
     <?php endif; ?>
     <div class="card-body row g-2 align-items-end">
         <div class="col-md">

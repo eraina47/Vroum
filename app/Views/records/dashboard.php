@@ -34,6 +34,48 @@ $links = [
     Période : <strong><?= \Vroum\Support\View::escape($period->label()) ?></strong>
     (<?= \Vroum\Support\View::escape($periodRange) ?>)
 </p>
+<?php
+$alerts = $dashboard['alerts'] ?? null;
+if ($alerts !== null):
+    $lowStock = $alerts['low_stock'];
+    $lateCount = (int) $alerts['late_orders']['count'];
+    $hasAlert = $lowStock['categories'] !== [] || $lateCount > 0;
+    $carWord = static fn (int $n): string => $n . ($n > 1 ? ' voitures disponibles' : ' voiture disponible');
+?>
+<section class="mb-4" aria-labelledby="alerts-title" data-alerts>
+    <h2 class="h5" id="alerts-title">Alertes</h2>
+    <?php if (!$hasAlert): ?>
+        <p class="alert alert-secondary d-flex gap-2 mb-0" role="status" data-alert="none">
+            <svg class="flex-shrink-0 mt-1" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 9.5"/></svg>
+            <span><strong>Aucune alerte.</strong> Le stock est suffisant et aucune voiture n’est en retard.</span>
+        </p>
+    <?php endif; ?>
+    <?php foreach ($lowStock['categories'] as $category): ?>
+        <?php $stockHref = '/produits?' . http_build_query(['status' => 'disponible', 'category' => $category['category_id']]); ?>
+        <a class="alert alert-warning d-flex gap-2 text-decoration-none mb-2" href="<?= \Vroum\Support\View::escape($stockHref) ?>"
+           data-alert="low_stock" data-category="<?= (int) $category['category_id'] ?>" data-count="<?= (int) $category['available_count'] ?>">
+            <svg class="flex-shrink-0 mt-1" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 10v5"/><path d="M12 18.5v.01"/></svg>
+            <span>
+                <strong>Stock bas : <?= \Vroum\Support\View::escape($category['category_name']) ?></strong><br>
+                <?= \Vroum\Support\View::escape($carWord((int) $category['available_count'])) ?>
+                (seuil : moins de <?= (int) $lowStock['threshold'] ?>).
+                <span class="text-decoration-underline">Voir les voitures disponibles</span>
+            </span>
+        </a>
+    <?php endforeach; ?>
+    <?php if ($lateCount > 0): ?>
+        <a class="alert alert-danger d-flex gap-2 text-decoration-none mb-2" href="/commandes?retard=1"
+           data-alert="late_orders" data-count="<?= $lateCount ?>">
+            <svg class="flex-shrink-0 mt-1" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span>
+                <strong>Retard : <?= $lateCount ?> <?= $lateCount > 1 ? 'réservations' : 'réservation' ?> en retard</strong><br>
+                La date de retour est dépassée et la voiture n’est pas rendue.
+                <span class="text-decoration-underline">Voir les réservations en retard</span>
+            </span>
+        </a>
+    <?php endif; ?>
+</section>
+<?php endif; ?>
 <div class="row g-3 mb-4">
     <div class="col-md-4">
         <a class="card shadow-sm h-100 text-decoration-none text-reset" href="<?= \Vroum\Support\View::escape($links['today']) ?>"

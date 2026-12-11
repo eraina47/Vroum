@@ -373,10 +373,26 @@ final class RecordService
 
     public function restore(string $entity, int $id, ?array $user): bool
     {
-        if ($entity === 'orders' && $this->records->orderCustomerInTrash($id, $this->ownerId($user))) {
-            throw new TrashActionRefusedException(
-                'Cette réservation appartient à un client placé dans la corbeille : restaurez d’abord le client.'
-            );
+        // Règle des données liées : restaurer un client ou une voiture ne restaure jamais ses
+        // réservations, et une réservation ne revient pas si son client ou une voiture est encore
+        // dans la corbeille (elle pointerait vers une fiche invisible).
+        if ($entity === 'orders') {
+            $parents = $this->records->orderTrashedParents($id, $this->ownerId($user));
+            if ($parents['customer'] || $parents['vehicle']) {
+                $missing = match (true) {
+                    $parents['customer'] && $parents['vehicle'] => 'un client et un véhicule placés',
+                    $parents['customer'] => 'un client placé',
+                    default => 'un véhicule placé',
+                };
+                $restoreFirst = match (true) {
+                    $parents['customer'] && $parents['vehicle'] => 'le client et le véhicule',
+                    $parents['customer'] => 'le client',
+                    default => 'le véhicule',
+                };
+                throw new TrashActionRefusedException(
+                    "Cette réservation concerne $missing dans la corbeille : restaurez d’abord $restoreFirst."
+                );
+            }
         }
 
         return $this->records->restore($entity, $id, $this->ownerId($user), $this->actorId($user));
@@ -441,7 +457,13 @@ final class RecordService
 
     public function dashboard(?array $user, ?Period $period = null): array
     {
-        return $this->records->dashboard($this->ownerId($user), $period ?? Period::forDashboard(null));
+        $dashboard = $this->records->dashboard($this->ownerId($user), $period ?? Period::forDashboard(null));
+        // Alertes réservées à la gestion (gestionnaire, administrateur), jamais calculées pour les autres.
+        if (Permissions::allows($user['role'] ?? null, 'view_dashboard')) {
+            $dashboard['alerts'] = $this->records->dashboardAlerts();
+        }
+
+        return $dashboard;
     }
 
     private function customerData(array $input): array

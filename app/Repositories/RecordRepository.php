@@ -1154,19 +1154,38 @@ final class RecordRepository
         return (int) $statement->fetchColumn();
     }
 
-    public function orderCustomerInTrash(int $orderId, ?int $ownerId): bool
+    /**
+     * Parents d'une réservation encore dans la corbeille : son client et/ou une de ses voitures.
+     * Sert à refuser la restauration d'une réservation qui pointerait vers une fiche supprimée.
+     *
+     * @return array{customer: bool, vehicle: bool}
+     */
+    public function orderTrashedParents(int $orderId, ?int $ownerId): array
     {
-        $sql = 'SELECT 1 FROM "order" o JOIN customer c ON c.id = o.customer_id
-                WHERE o.id = :id AND c.supprime_le IS NOT NULL';
+        $sql = 'SELECT
+                    EXISTS (
+                        SELECT 1 FROM customer c
+                        WHERE c.id = o.customer_id AND c.supprime_le IS NOT NULL'
+                        . ($ownerId !== null ? ' AND c.user_id = :owner_id' : '') . '
+                    ) AS customer_in_trash,
+                    EXISTS (
+                        SELECT 1 FROM order_line ol
+                        JOIN product p ON p.id = ol.product_id
+                        WHERE ol.order_id = o.id AND p.supprime_le IS NOT NULL
+                    ) AS vehicle_in_trash
+                FROM "order" o WHERE o.id = :id';
         $parameters = [':id' => $orderId];
         if ($ownerId !== null) {
-            $sql .= ' AND c.user_id = :owner_id';
             $parameters[':owner_id'] = $ownerId;
         }
         $statement = $this->pdo->prepare($sql);
         $statement->execute($parameters);
+        $row = $statement->fetch();
 
-        return $statement->fetchColumn() !== false;
+        return [
+            'customer' => $row !== false && (int) $row['customer_in_trash'] === 1,
+            'vehicle' => $row !== false && (int) $row['vehicle_in_trash'] === 1,
+        ];
     }
 
     /**
@@ -1185,7 +1204,7 @@ final class RecordRepository
             $statement->execute([':id' => $id]);
             $deleted = $statement->rowCount() === 1;
             if ($deleted) {
-                $this->audit->record($actorId, $entity, $id, 'purge');
+                $this->audit->record($actorId, $this->auditEntityType($entity), $id, 'purge');
             }
 
             $this->pdo->commit();
@@ -1213,6 +1232,65 @@ final class RecordRepository
             'orders' => 'order',
             default => throw new \InvalidArgumentException('Type de fiche inconnu.'),
         };
+    }
+
+    /** « Stock bas » : une catégorie a strictement moins de N voitures disponibles. */
+    public const LOW_STOCK_THRESHOLD = 2;
+
+    /**
+     * « Réservation en retard » : la date de retour est dépassée et la voiture n'est pas rendue
+     * (statut en_cours). Même fragment SQL pour le compteur du tableau de bord et pour la liste
+     * filtrée (?retard=1), afin que le chiffre affiché soit toujours égal au nombre de lignes.
+     */
+    private const LATE_ORDER_SQL = "o.status = 'en_cours' AND o.return_date < date('now')";
+
+    /**
+     * Alertes du tableau de bord, calculées par SQL (aucun tri ni comptage en PHP).
+     *
+     * @return array{
+     *     low_stock: array{threshold: int, categories: list<array{category_id: int, category_name: string, available_count: int}>},
+     *     late_orders: array{count: int}
+     * }
+     */
+    public function dashboardAlerts(int $lowStockThreshold = self::LOW_STOCK_THRESHOLD): array
+    {
+        // Une seule requête GROUP BY category_id. Seules les catégories qui ont au moins une voiture
+        // non supprimée sont examinées : une catégorie jamais proposée ne déclenche pas d'alerte.
+        $stock = $this->pdo->prepare(
+            'SELECT p.category_id,
+                    cat.name AS category_name,
+                    SUM(CASE WHEN p.status = \'disponible\' THEN 1 ELSE 0 END) AS available_count
+             FROM product p
+             JOIN category cat ON cat.id = p.category_id
+             WHERE p.supprime_le IS NULL
+             GROUP BY p.category_id, cat.name
+             HAVING SUM(CASE WHEN p.status = \'disponible\' THEN 1 ELSE 0 END) < :threshold
+             ORDER BY available_count ASC, cat.name COLLATE NOCASE'
+        );
+        $stock->bindValue(':threshold', $lowStockThreshold, PDO::PARAM_INT);
+        $stock->execute();
+        $categories = [];
+        foreach ($stock->fetchAll() as $row) {
+            $categories[] = [
+                'category_id' => (int) $row['category_id'],
+                'category_name' => (string) $row['category_name'],
+                'available_count' => (int) $row['available_count'],
+            ];
+        }
+
+        $where = ['o.supprime_le IS NULL'];
+        $parameters = [];
+        $this->applyOrderFilters($where, $parameters, ['retard' => '1'], null, false);
+        $late = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM "order" o JOIN customer c ON c.id = o.customer_id WHERE '
+            . implode(' AND ', $where)
+        );
+        $late->execute($parameters);
+
+        return [
+            'low_stock' => ['threshold' => $lowStockThreshold, 'categories' => $categories],
+            'late_orders' => ['count' => (int) $late->fetchColumn()],
+        ];
     }
 
     /**
@@ -1304,6 +1382,9 @@ final class RecordRepository
         }
         if (($filters['exclure_annulees'] ?? $filters['exclude_cancelled'] ?? null) === '1') {
             $where[] = 'o.status <> \'annulee\'';
+        }
+        if (($filters['retard'] ?? null) === '1') {
+            $where[] = self::LATE_ORDER_SQL;
         }
         $period = Period::forList($filters['periode'] ?? null);
         if ($period !== null) {

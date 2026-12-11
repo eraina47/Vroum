@@ -313,7 +313,7 @@ try {
     check($response['status'] === 303 && $response['location'] === '/corbeille', 'purge confirmée : redirection vers /corbeille');
     check(deletedAt($pdo, 'customer', $freeCustomer) === 'ABSENT', 'le client est supprimé définitivement de la base');
     check(str_contains($admin->request('GET', '/corbeille')['body'], 'supprimé définitivement'), 'un message de succès est affiché');
-    check((int) $pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'purge' AND entity_type = 'customers' AND entity_id = " . $freeCustomer)->fetchColumn() === 1, 'la purge est tracée dans audit_log');
+    check((int) $pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'purge' AND entity_type = 'customer' AND entity_id = " . $freeCustomer)->fetchColumn() === 1, 'la purge est tracée dans audit_log');
 
     // 6. Purge refusée si des données liées existent -----------------------------------------
     echo "\nPurge refusée : données liées (RESTRICT)\n";
@@ -349,6 +349,88 @@ try {
     $admin->request('POST', '/corbeille/produits/' . $linkedVehicle . '/purge', $adminPurge);
     check(deletedAt($pdo, 'customer', $linkedCustomer) === 'ABSENT', 'le client n’est plus bloqué : supprimé définitivement');
     check(deletedAt($pdo, 'product', $linkedVehicle) === 'ABSENT', 'le véhicule n’est plus bloqué : supprimé définitivement');
+
+    // 7. Règle des données liées + traçabilité ----------------------------------------------
+    echo "\nRègle des données liées lors d’une restauration\n";
+    $auditCount = static fn (string $action, string $type, int $id): int => (int) $pdo->query(
+        "SELECT COUNT(*) FROM audit_log WHERE action = '" . $action . "' AND entity_type = '" . $type . "' AND entity_id = " . $id
+    )->fetchColumn();
+    $trashMessage = static function (Browser $browser, string $path) use ($token): string {
+        $browser->request('POST', $path, ['_csrf' => $token]);
+
+        return $browser->request('GET', '/corbeille')['body'];
+    };
+    $ruleCustomer = makeCustomer($service, $adminUser, 'Client Regle');
+    $ruleVehicle = makeVehicle($service, $adminUser, 'TR-004-AA', 'Rav4 Regle');
+    $ruleOrder = makeOrder($service, $adminUser, $ruleCustomer, $ruleVehicle);
+    $orderReference = (string) $pdo->query('SELECT reference FROM "order" WHERE id = ' . $ruleOrder)->fetchColumn();
+    foreach (['/commandes/' . $ruleOrder, '/clients/' . $ruleCustomer, '/produits/' . $ruleVehicle] as $path) {
+        $manager->request('POST', $path . '/delete', ['_csrf' => $token]);
+    }
+
+    // Écran : les trois types apparaissent, avec leur date de suppression (supprime_le).
+    $trash = $manager->request('GET', '/corbeille')['body'];
+    check(
+        str_contains($trash, 'Client Regle') && str_contains($trash, 'Rav4 Regle') && str_contains($trash, $orderReference),
+        'la corbeille liste ensemble un client, un véhicule et une réservation supprimés'
+    );
+    foreach ([['customer', $ruleCustomer], ['product', $ruleVehicle], ['"order"', $ruleOrder]] as [$table, $id]) {
+        check(str_contains($trash, (string) deletedAt($pdo, $table, $id)), 'la date de suppression de ' . trim($table, '"') . ' #' . $id . ' est affichée');
+    }
+    check(str_contains($trash, '>Client<') && str_contains($trash, '>Véhicule<') && str_contains($trash, '>Réservation<'), 'chaque ligne indique son type');
+
+    // Client ET véhicule en corbeille : la réservation ne peut pas revenir.
+    $page = $trashMessage($manager, '/commandes/' . $ruleOrder . '/restore');
+    check(str_contains($page, 'un client et un véhicule') && str_contains($page, 'restaurez d’abord le client et le véhicule'), 'réservation refusée : le message nomme le client et le véhicule');
+    check(deletedAt($pdo, '"order"', $ruleOrder) !== null && $auditCount('restored', 'order', $ruleOrder) === 0, 'la réservation reste dans la corbeille et rien n’est écrit dans le journal');
+
+    // Véhicule restauré, client toujours en corbeille.
+    $manager->request('POST', '/produits/' . $ruleVehicle . '/restore', ['_csrf' => $token]);
+    check(deletedAt($pdo, 'product', $ruleVehicle) === null, 'le véhicule est restauré');
+    check(deletedAt($pdo, '"order"', $ruleOrder) !== null, 'restaurer un véhicule ne restaure pas ses réservations');
+    $page = $trashMessage($manager, '/commandes/' . $ruleOrder . '/restore');
+    check(str_contains($page, 'restaurez d’abord le client') && !str_contains($page, 'le client et le véhicule'), 'réservation refusée tant que le client est en corbeille');
+
+    // Client restauré : la réservation, supprimée séparément, reste dans la corbeille.
+    $manager->request('POST', '/clients/' . $ruleCustomer . '/restore', ['_csrf' => $token]);
+    check(deletedAt($pdo, 'customer', $ruleCustomer) === null, 'le client est restauré');
+    check(deletedAt($pdo, '"order"', $ruleOrder) !== null, 'restaurer un client ne restaure pas ses réservations');
+    check(str_contains($manager->request('GET', '/corbeille')['body'], $orderReference), 'la réservation est toujours listée dans la corbeille');
+    $response = $manager->request('POST', '/commandes/' . $ruleOrder . '/restore', ['_csrf' => $token]);
+    check($response['status'] === 303 && deletedAt($pdo, '"order"', $ruleOrder) === null, 'client et véhicule vivants : la réservation se restaure');
+
+    // Véhicule seul en corbeille (cas non couvert avant) : refus avec message dédié.
+    $manager->request('POST', '/commandes/' . $ruleOrder . '/delete', ['_csrf' => $token]);
+    $manager->request('POST', '/produits/' . $ruleVehicle . '/delete', ['_csrf' => $token]);
+    $page = $trashMessage($manager, '/commandes/' . $ruleOrder . '/restore');
+    check(str_contains($page, 'concerne un véhicule') && str_contains($page, 'restaurez d’abord le véhicule'), 'réservation refusée quand seul son véhicule est en corbeille');
+    check(deletedAt($pdo, '"order"', $ruleOrder) !== null, 'la réservation reste dans la corbeille (véhicule supprimé)');
+    $manager->request('POST', '/produits/' . $ruleVehicle . '/restore', ['_csrf' => $token]);
+    $manager->request('POST', '/commandes/' . $ruleOrder . '/restore', ['_csrf' => $token]);
+    check(deletedAt($pdo, '"order"', $ruleOrder) === null, 'véhicule restauré d’abord : la réservation se restaure ensuite');
+
+    // Journal : chaque restauration est tracée, avec le type singulier.
+    echo "\nJournal : restauration et purge\n";
+    check($auditCount('restored', 'customer', $ruleCustomer) === 1, 'restored tracé pour le client');
+    check($auditCount('restored', 'product', $ruleVehicle) === 2, 'restored tracé pour le véhicule (deux restaurations)');
+    check($auditCount('restored', 'order', $ruleOrder) === 2, 'restored tracé pour la réservation (deux restaurations, les refus ne comptent pas)');
+    check($auditCount('soft_deleted', 'order', $ruleOrder) === 2, 'soft_deleted tracé pour la réservation');
+    check((int) $pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'restored' AND actor_id IS NOT NULL")->fetchColumn() >= 5, 'chaque ligne restored porte l’identifiant de l’acteur');
+
+    // Purge des trois types : tracée avec le même type singulier que restored.
+    foreach (['/commandes/' . $ruleOrder . '/delete', '/clients/' . $ruleCustomer . '/delete', '/produits/' . $ruleVehicle . '/delete'] as $path) {
+        $manager->request('POST', $path, ['_csrf' => $token]);
+    }
+    $admin->request('POST', '/corbeille/commandes/' . $ruleOrder . '/purge', $adminPurge);
+    $admin->request('POST', '/corbeille/clients/' . $ruleCustomer . '/purge', $adminPurge);
+    $admin->request('POST', '/corbeille/produits/' . $ruleVehicle . '/purge', $adminPurge);
+    check($auditCount('purge', 'order', $ruleOrder) === 1, 'purge tracée pour la réservation (type « order »)');
+    check($auditCount('purge', 'customer', $ruleCustomer) === 1, 'purge tracée pour le client (type « customer »)');
+    check($auditCount('purge', 'product', $ruleVehicle) === 1, 'purge tracée pour le véhicule (type « product »)');
+    check((int) $pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'purge' AND entity_type IN ('customers', 'products', 'orders') AND entity_id IN ($ruleOrder, $ruleCustomer, $ruleVehicle)")->fetchColumn() === 0, 'aucun type au pluriel dans le journal');
+    $journal = $admin->request('GET', '/admin/journal?action=purge')['body'];
+    check(str_contains($journal, 'Purge') && str_contains($journal, 'Réservation') && str_contains($journal, 'Véhicule'), 'l’administrateur retrouve les purges dans le journal');
+    check($manager->request('GET', '/admin/journal?action=purge')['status'] === 403, 'le gestionnaire ne peut pas consulter le journal');
 
     echo "\nCorbeille : tous les tests sont passés.\n";
 } catch (Throwable $exception) {
