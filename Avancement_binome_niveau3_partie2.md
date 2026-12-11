@@ -199,6 +199,18 @@ Une ligne par séance de travail.
 ## Bilan final du projet
 
 ### Prompts 7 et 8 — Préférences et reprise des réservations
+<<<<<<< HEAD
+=======
+
+- Les préférences de langue et de notifications sont stockées dans `user_preference`, liée au compte. La langue est relue depuis la base à la connexion ; la valeur historique de `user.locale` est maintenue pour compatibilité avec le projet.
+- Les textes réutilisables sont regroupés dans `app/lang/fr.php` et `app/lang/en.php` : un fichier par langue rend les traductions simples à compléter et à relire, avec `fr.php` comme langue de repli lorsqu’une clé manque. `app/lang/bootstrap.php` expose `t('clé')`.
+- Le profil valide les valeurs reçues avec CSRF. Les e-mails actuels sont des messages de sécurité (vérification et réinitialisation) et restent envoyés quelle que soit la préférence ; les e-mails non essentiels devront consulter `notifications_enabled` avant envoi.
+- Le formulaire de réservation utilise `fetch`, conserve les champs en cas de coupure et propose « Réessayer ». Le jeton créé côté serveur est unique en base ; un nouvel envoi avec ce jeton retourne la réservation déjà créée.
+- Vérification manuelle hors ligne : DevTools > Network > Offline, soumettre une réservation, repasser en ligne et cliquer « Réessayer » ; confirmer qu’une seule réservation apparaît.
+- Tests automatisés : préférences sauvegardées, rechargées après reconnexion, valeur invalide refusée et clé idempotente empêchant une seconde réservation.
+
+**Points réussis :** …
+>>>>>>> 385a54652d080024bf839fbe784878821520b9e5
 
 - Les préférences de langue et de notifications sont stockées dans `user_preference`, liée au compte. La langue est relue depuis la base à la connexion ; la valeur historique de `user.locale` est maintenue pour compatibilité avec le projet.
 - Les textes réutilisables sont regroupés dans `app/lang/fr.php` et `app/lang/en.php` : un fichier par langue rend les traductions simples à compléter et à relire, avec `fr.php` comme langue de repli lorsqu’une clé manque. `app/lang/bootstrap.php` expose `t('clé')`.
